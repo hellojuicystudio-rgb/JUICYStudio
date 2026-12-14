@@ -114,21 +114,29 @@ async function authenticatePassword(email: string, password: string) {
 async function ensureRegistrationProfile(
   db: ReturnType<typeof client>,
   user: { id: string; email?: string; user_metadata?: Record<string, unknown>; app_metadata?: Record<string, unknown> },
+  registration?: { project_id?: string; role?: string; display_name?: string },
 ) {
   const metadata = user.app_metadata ?? {};
-  const { data: existing, error: readError } = await db.from("profiles")
-    .select("id,project_id,role,email").eq("id", user.id).maybeSingle();
-  if (readError) return false;
-  if (existing) {
-    return existing.project_id === metadata.project_id && existing.role === metadata.role &&
-      existing.email?.toLowerCase() === user.email?.toLowerCase();
-  }
-
-  const projectId = metadata.project_id;
-  const role = metadata.role;
-  const displayName = user.user_metadata?.display_name;
+  const projectId = registration?.project_id ?? metadata.project_id;
+  const role = registration?.role ?? metadata.role;
+  const displayName = registration?.display_name ?? user.user_metadata?.display_name;
   if (typeof projectId !== "string" || typeof role !== "string" ||
       typeof displayName !== "string" || typeof user.email !== "string") return false;
+
+  const { data: existing, error: readError } = await db.from("profiles")
+    .select("id,project_id,role,email,active").eq("id", user.id).maybeSingle();
+  if (readError) return false;
+  if (existing) {
+    if (existing.project_id !== projectId || existing.role !== role ||
+        existing.email?.toLowerCase() !== user.email.toLowerCase()) return false;
+    if (existing.active) return true;
+    const { error: activateError } = await db.from("profiles")
+      .update({ active: true }).eq("id", user.id).eq("active", false);
+    if (activateError) return false;
+    const { data: activated, error: verifyError } = await db.from("profiles")
+      .select("active").eq("id", user.id).maybeSingle();
+    return !verifyError && activated?.active === true;
+  }
 
   const { error } = await db.rpc("create_profile_for_user", {
     p_user_id: user.id,
@@ -139,17 +147,34 @@ async function ensureRegistrationProfile(
   });
   if (!error) return true;
 
-  // The RPC may have committed even if its response was lost. Re-read before
-  // reporting a pending registration; never delete the Auth user on ambiguity.
   const { data: after, error: afterError } = await db.from("profiles")
-    .select("id,project_id,role,email").eq("id", user.id).maybeSingle();
+    .select("id,project_id,role,email,active").eq("id", user.id).maybeSingle();
   return !afterError && Boolean(after && after.project_id === projectId && after.role === role &&
-    after.email?.toLowerCase() === user.email?.toLowerCase());
+    after.email?.toLowerCase() === user.email.toLowerCase() && after.active);
+}
+
+async function activateRegistrationUser(
+  db: ReturnType<typeof client>,
+  user: { id: string; app_metadata?: Record<string, unknown> },
+  registration: { project_id: string; role: string; display_name: string },
+) {
+  const appMetadata = { ...(user.app_metadata ?? {}), project_id: registration.project_id, role: registration.role };
+  const { data, error } = await db.auth.admin.updateUserById(user.id, { app_metadata: appMetadata });
+  let finalUser = data?.user;
+  if (error || !finalUser) {
+    const { data: reread, error: rereadError } = await db.auth.admin.getUserById(user.id);
+    if (rereadError || !reread?.user) return null;
+    finalUser = reread.user;
+  }
+  if (finalUser.app_metadata?.project_id !== registration.project_id ||
+      finalUser.app_metadata?.role !== registration.role) return null;
+  if (!await ensureRegistrationProfile(db, finalUser, registration)) return null;
+  return finalUser;
 }
 
 async function findPendingRegistration(db: ReturnType<typeof client>, email: string) {
   const { data, error } = await db.from("team_invite_registrations")
-    .select("invite_id,reservation_id,user_id,email,state")
+    .select("invite_id,reservation_id,user_id,email,project_id,role,display_name,state")
     .eq("email", email).maybeSingle();
   if (error) throw Object.assign(new Error("REGISTRATION_LOOKUP_FAILED"), { status: 500 });
   return data;
@@ -316,8 +341,9 @@ Deno.serve(async (req: Request) => {
           metadata.registration_flow === "juicy-auth-otp-v10" &&
           metadata.invite_id === pending.invite_id &&
           metadata.invite_reservation_id === pending.reservation_id &&
-          metadata.project_id &&
-          metadata.role;
+          typeof pending.project_id === "string" &&
+          typeof pending.role === "string" &&
+          typeof pending.display_name === "string";
         if (!validPending) return json({ error: "REGISTRATION_PENDING" }, 503);
 
         let auth;
@@ -329,7 +355,12 @@ Deno.serve(async (req: Request) => {
         }
         const committed = await commitInvite(db, pending.invite_id, pending.reservation_id);
         if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
-        if (!await ensureRegistrationProfile(db, user)) {
+        const finalUser = await activateRegistrationUser(db, user, pending);
+        if (!finalUser) return json({ error: "REGISTRATION_PENDING" }, 503);
+        let finalAuth;
+        try {
+          finalAuth = await authenticatePassword(email, password);
+        } catch {
           return json({ error: "REGISTRATION_PENDING" }, 503);
         }
         const { data: profile, error: profileError } = await db.from("profiles")
@@ -337,8 +368,8 @@ Deno.serve(async (req: Request) => {
           .eq("id", user.id).eq("active", true).maybeSingle();
         if (profileError || !profile) return json({ error: "REGISTRATION_PENDING" }, 503);
         return json({
-          session: auth.session,
-          user: { id: user.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
+          session: finalAuth.session,
+          user: { id: finalUser.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
         }, 200);
       }
 
@@ -372,6 +403,9 @@ Deno.serve(async (req: Request) => {
           p_reservation_id: metadata.invite_reservation_id,
           p_user_id: user.id,
           p_email: email,
+          p_project_id: metadata.project_id,
+          p_role: metadata.role,
+          p_display_name: typeof user.user_metadata?.display_name === "string" ? user.user_metadata.display_name : displayName,
         });
         if (pinError || pinned !== true) {
           const { data: pinRecord, error: pinReadError } = await db.from("team_invite_registrations")
@@ -383,9 +417,20 @@ Deno.serve(async (req: Request) => {
         }
         const committed = await commitInvite(db, metadata.invite_id, metadata.invite_reservation_id);
         if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
+        const finalUser = await activateRegistrationUser(db, user, {
+          project_id: existing.project_id, role: existing.role,
+          display_name: typeof user.user_metadata?.display_name === "string" ? user.user_metadata.display_name : existing.display_name,
+        });
+        if (!finalUser) return json({ error: "REGISTRATION_PENDING" }, 503);
+        let finalAuth;
+        try {
+          finalAuth = await authenticatePassword(email, password);
+        } catch {
+          return json({ error: "REGISTRATION_PENDING" }, 503);
+        }
         return json({
-          session: auth.session,
-          user: { id: user.id, email: existing.email, name: existing.display_name, role: existing.role, project_id: existing.project_id, user_code: existing.user_code },
+          session: finalAuth.session,
+          user: { id: finalUser.id, email: existing.email, name: existing.display_name, role: existing.role, project_id: existing.project_id, user_code: existing.user_code },
         }, 200);
       }
 
@@ -438,6 +483,9 @@ Deno.serve(async (req: Request) => {
         p_reservation_id: reservationId,
         p_user_id: created.user.id,
         p_email: email,
+        p_project_id: invite.project_id,
+        p_role: invite.role,
+        p_display_name: displayName,
       });
       let pinConfirmed = !pinError && pinned === true;
       if (!pinConfirmed) {
@@ -474,7 +522,14 @@ Deno.serve(async (req: Request) => {
 
       const committed = await commitInvite(db, invite.invite_id, reservationId);
       if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
-      if (!await ensureRegistrationProfile(db, created.user)) {
+      const finalUser = await activateRegistrationUser(db, created.user, {
+        project_id: invite.project_id, role: invite.role, display_name: displayName,
+      });
+      if (!finalUser) return json({ error: "REGISTRATION_PENDING" }, 503);
+      let finalAuth;
+      try {
+        finalAuth = await authenticatePassword(email, password);
+      } catch {
         return json({ error: "REGISTRATION_PENDING" }, 503);
       }
       const { data: profile, error: profileError } = await db.from("profiles")
@@ -483,8 +538,8 @@ Deno.serve(async (req: Request) => {
       if (profileError || !profile) return json({ error: "REGISTRATION_PENDING" }, 503);
 
       return json({
-        session: auth.session,
-        user: { id: created.user.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
+        session: finalAuth.session,
+        user: { id: finalUser.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
       }, 201);
     }
 
