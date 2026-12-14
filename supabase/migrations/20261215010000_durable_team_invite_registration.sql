@@ -19,38 +19,65 @@ alter table public.team_invite_registrations enable row level security;
 revoke all on table public.team_invite_registrations from public, anon, authenticated;
 grant select, insert, update, delete on table public.team_invite_registrations to service_role;
 
--- Legacy v9 placed project_id in app_metadata and created an active profile
--- before consuming the invite. Deactivate any v9 profile whose invite is not
--- already consumed by its own reservation; this closes the direct-RLS window.
-update public.profiles p
-   set active = false
-  from auth.users u
- where p.id = u.id
-   and u.raw_app_meta_data ->> 'registration_flow' = 'juicy-auth-otp-v9'
-   and not exists (
-     select 1 from public.team_invites i
-      where i.id::text = u.raw_app_meta_data ->> 'invite_id'
-        and i.used_at is not null
-        and i.consumed_by::text = u.raw_app_meta_data ->> 'invite_reservation_id'
-   );
+-- Evaluate the invite state from trusted JWT app_metadata under a definer context.
+-- This prevents direct Supabase Auth sessions from bypassing the Edge Function gate.
+create or replace function public.jwt_invite_is_committed()
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+declare
+  v_metadata jsonb := pg_catalog.coalesce(auth.jwt() -> 'app_metadata', '{}'::jsonb);
+  v_flow text := v_metadata ->> 'registration_flow';
+  v_invite_id text := v_metadata ->> 'invite_id';
+  v_reservation_id text := v_metadata ->> 'invite_reservation_id';
+begin
+  if v_flow is null or v_flow not in ('juicy-auth-otp-v9', 'juicy-auth-otp-v10') then
+    return true;
+  end if;
+  if v_invite_id is null or v_reservation_id is null then
+    return false;
+  end if;
+  return exists (
+    select 1 from public.team_invites i
+     where i.id::text = v_invite_id
+       and i.used_at is not null
+       and i.consumed_by::text = v_reservation_id
+  );
+end;
+$function$;
 
--- Project reads require an active profile, not just a caller-supplied JWT project claim.
+revoke all on function public.jwt_invite_is_committed() from public, anon;
+grant execute on function public.jwt_invite_is_committed() to authenticated, service_role;
+
+-- Project and profile access require an active profile and a committed invite.
 drop policy if exists "Project members can read their project" on public.projects;
 create policy "Project members can read their project" on public.projects
   for select to authenticated
   using (active = true
     and id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
+    and public.jwt_invite_is_committed()
     and exists (select 1 from public.profiles p
       where p.id = (select auth.uid()) and p.project_id = projects.id and p.active = true));
 
--- A pending/inactive profile cannot be edited through the authenticated API.
+drop policy if exists "Members can read profiles in their project" on public.profiles;
+create policy "Members can read profiles in their project" on public.profiles
+  for select to authenticated
+  using (active = true
+    and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
+    and public.jwt_invite_is_committed());
+
 drop policy if exists "Members can update their own display name" on public.profiles;
 create policy "Members can update their own display name" on public.profiles
   for update to authenticated
   using (id = (select auth.uid()) and active = true
-    and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid)
+    and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
+    and public.jwt_invite_is_committed())
   with check (id = (select auth.uid()) and active = true
-    and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid);
+    and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
+    and public.jwt_invite_is_committed());
 
 create or replace function public.pin_team_invite_registration(
   p_invite_id uuid, p_reservation_id uuid, p_user_id uuid, p_email text,
@@ -164,6 +191,6 @@ grant execute on function public.reserve_team_invite(text, uuid) to service_role
 grant execute on function public.commit_team_invite(uuid, uuid) to service_role;
 grant execute on function public.release_team_invite(uuid, uuid) to service_role;
 
--- This migration changes RLS and deactivates pending v9 profiles. Review and test
+-- This migration changes RLS to check committed invite state even for direct Auth sessions. Review and test
 -- these data/policy effects in staging; production application requires explicit approval.
 -- Legacy v9 accounts whose reservation was already reassigned need manual reconciliation.
