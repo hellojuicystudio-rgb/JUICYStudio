@@ -40,8 +40,9 @@ Este documento registra o que foi inspecionado, corrigido, testado e o que ainda
 ## 3. Estado conhecido da branch e da PR
 
 - [x] PR #2 aberta e não mesclada na última inspeção.
+- [x] HEAD atual após correção de datas/e-mails: 29f2a5e20a5c1ed94880872151fd8e6504855786.
 - [x] Incorporar a main na branch de trabalho por merge commit, sem reescrever histórico e sem force push (merge commit 4ee61077403695857b11cca0ce735b89b4dcc9da).
-- [x] Confirmar que a comparação da PR mostra 12 commits à frente e 0 commits atrás.
+- [x] Confirmar que a comparação da PR mostra 14 commits à frente e 0 commits atrás.
 - [ ] Confirmar que todos os checks obrigatórios da PR terminam em sucesso.
 - [ ] Reexecutar CodeRabbit/CodeRabbit Verify no HEAD atual. O comentário de Verify visível na PR referencia o repositório antigo juicystudio e o commit e2b04c2; não deve ser tratado como prova de validação do HEAD atual deste repositório.
 
