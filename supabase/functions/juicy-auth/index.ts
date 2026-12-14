@@ -407,6 +407,103 @@ Deno.serve(async (req: Request) => {
         }, 200);
       }
 
+      // Recover an Auth account that was created but never durably pinned because
+      // createUser or the pin RPC returned an ambiguous network/database result.
+      // The lookup is service-role-only and the account must prove its password.
+      const { data: orphanRows, error: orphanLookupError } = await db.rpc(
+        "find_otp_registration_by_email",
+        { p_email: email },
+      );
+      if (orphanLookupError) return json({ error: "REGISTRATION_LOOKUP_FAILED" }, 500);
+      const orphan = Array.isArray(orphanRows) ? orphanRows[0] : orphanRows;
+      if (orphan) {
+        const { data: authRecord, error: authRecordError } = await db.auth.admin.getUserById(orphan.user_id);
+        const user = authRecord?.user;
+        const metadata = user?.app_metadata ?? {};
+        const validOrphan =
+          !authRecordError &&
+          user?.email?.toLowerCase() === email &&
+          metadata.registration_flow === "juicy-auth-otp-v10" &&
+          metadata.invite_id === orphan.invite_id &&
+          metadata.invite_reservation_id === orphan.reservation_id;
+        if (!validOrphan) return json({ error: "REGISTRATION_PENDING" }, 503);
+
+        try {
+          await authenticatePassword(email, password);
+        } catch (error) {
+          const status = Number((error as { status?: number }).status) || 401;
+          return json({ error: status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status);
+        }
+
+        const { data: invite, error: inviteError } = await db.from("team_invites")
+          .select("project_id,role,reservation_id,used_at,consumed_by,expires_at")
+          .eq("id", orphan.invite_id).maybeSingle();
+        if (inviteError || !invite) return json({ error: "REGISTRATION_PENDING" }, 503);
+        const orphanName = typeof user.user_metadata?.display_name === "string"
+          ? user.user_metadata.display_name.trim()
+          : displayName;
+        if (!validName(orphanName)) return json({ error: "REGISTRATION_PENDING" }, 503);
+
+        const { data: pinned, error: pinError } = await db.rpc("pin_team_invite_registration", {
+          p_invite_id: orphan.invite_id,
+          p_reservation_id: orphan.reservation_id,
+          p_user_id: user.id,
+          p_email: email,
+          p_project_id: invite.project_id,
+          p_role: invite.role,
+          p_display_name: orphanName,
+        });
+        let pinConfirmed = !pinError && pinned === true;
+        if (!pinConfirmed) {
+          if (pinError) return json({ error: "REGISTRATION_PENDING" }, 503);
+          const { data: pinRecord, error: pinReadError } = await db.from("team_invite_registrations")
+            .select("reservation_id,user_id,email")
+            .eq("invite_id", orphan.invite_id).maybeSingle();
+          if (pinReadError) return json({ error: "REGISTRATION_PENDING" }, 503);
+          pinConfirmed = Boolean(pinRecord &&
+            pinRecord.reservation_id === orphan.reservation_id &&
+            pinRecord.user_id === user.id &&
+            pinRecord.email === email);
+          if (!pinConfirmed) {
+            const reservationStillOurs = invite.reservation_id === orphan.reservation_id &&
+              invite.used_at === null && new Date(invite.expires_at).getTime() > Date.now();
+            const alreadyConsumedByUs = invite.used_at !== null &&
+              invite.consumed_by === orphan.reservation_id;
+            if (reservationStillOurs || alreadyConsumedByUs) {
+              return json({ error: "REGISTRATION_PENDING" }, 503);
+            }
+            // The definitive false result plus a successful empty pin read proves
+            // this account never acquired the invite. It has no profile or claims.
+            const { error: deleteError } = await db.auth.admin.deleteUser(user.id);
+            if (deleteError) return json({ error: "REGISTRATION_PENDING" }, 503);
+            return json({ error: "OTP_INVALID_OR_EXPIRED" }, 400);
+          }
+        }
+
+        const committed = await commitInvite(db, orphan.invite_id, orphan.reservation_id);
+        if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
+        const finalUser = await activateRegistrationUser(db, user, {
+          project_id: invite.project_id,
+          role: invite.role,
+          display_name: orphanName,
+        });
+        if (!finalUser) return json({ error: "REGISTRATION_PENDING" }, 503);
+        let finalAuth;
+        try {
+          finalAuth = await authenticatePassword(email, password);
+        } catch {
+          return json({ error: "REGISTRATION_PENDING" }, 503);
+        }
+        const { data: profile, error: profileError } = await db.from("profiles")
+          .select("display_name,role,project_id,user_code,email")
+          .eq("id", user.id).eq("active", true).maybeSingle();
+        if (profileError || !profile) return json({ error: "REGISTRATION_PENDING" }, 503);
+        return json({
+          session: finalAuth.session,
+          user: { id: finalUser.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
+        }, 200);
+      }
+
       const { data: existing, error: existingError } = await db.from("profiles")
         .select("id,project_id,role,display_name,user_code,email,active")
         .eq("email", email).maybeSingle();
