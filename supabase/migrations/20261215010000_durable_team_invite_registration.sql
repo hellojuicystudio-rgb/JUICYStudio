@@ -33,12 +33,18 @@ begin
     return false;
   end if;
 
-  insert into public.team_invite_registrations(invite_id, reservation_id, user_id, email)
-  select i.id, p_reservation_id, p_user_id, pg_catalog.lower(pg_catalog.trim(p_email))
-    from public.team_invites i
+  -- Serialize pinning with reservation takeover by locking the invite row first.
+  perform 1 from public.team_invites i
    where i.id = p_invite_id
      and i.reservation_id = p_reservation_id
      and i.used_at is null
+   for update;
+  if not found then
+    return false;
+  end if;
+
+  insert into public.team_invite_registrations(invite_id, reservation_id, user_id, email)
+  values (p_invite_id, p_reservation_id, p_user_id, pg_catalog.lower(pg_catalog.trim(p_email)))
   on conflict (invite_id) do nothing;
 
   return exists (
@@ -60,28 +66,42 @@ language plpgsql
 security definer
 set search_path = ''
 as $function$
+declare
+  v_invite public.team_invites%rowtype;
 begin
   if p_reservation_id is null or p_code_hash is null or pg_catalog.length(p_code_hash) <> 64 then
     return;
   end if;
 
-  return query
+  -- Lock first, then inspect the durable pin in a fresh statement snapshot.
+  select i.* into v_invite
+    from public.team_invites i
+   where i.code_hash = p_code_hash
+   for update;
+
+  if not found or v_invite.used_at is not null
+     or v_invite.expires_at <= pg_catalog.now()
+     or exists (
+       select 1 from public.team_invite_registrations r
+        where r.invite_id = v_invite.id
+     )
+     or not (
+       v_invite.reservation_id = p_reservation_id
+       or v_invite.reservation_id is null
+       or v_invite.reserved_at < pg_catalog.now() - interval '2 minutes'
+     ) then
+    return;
+  end if;
+
   update public.team_invites i
      set reservation_id = p_reservation_id,
          reserved_at = pg_catalog.now()
-   where i.code_hash = p_code_hash
-     and i.used_at is null
-     and i.expires_at > pg_catalog.now()
-     and not exists (
-       select 1 from public.team_invite_registrations r
-        where r.invite_id = i.id
-     )
-     and (
-       i.reservation_id = p_reservation_id
-       or i.reservation_id is null
-       or i.reserved_at < pg_catalog.now() - interval '2 minutes'
-     )
-  returning i.id, i.project_id, i.role;
+   where i.id = v_invite.id;
+
+  invite_id := v_invite.id;
+  project_id := v_invite.project_id;
+  role := v_invite.role;
+  return next;
 end;
 $function$;
 
@@ -105,6 +125,10 @@ begin
      where i.id = p_invite_id
        and i.used_at is not null
        and i.consumed_by = p_reservation_id
+  ) and exists (
+    select 1 from public.team_invite_registrations r
+     where r.invite_id = p_invite_id
+       and r.reservation_id = p_reservation_id
   ) then
     update public.team_invite_registrations
        set state = 'committed', updated_at = pg_catalog.now()
@@ -119,7 +143,12 @@ begin
          reserved_at = null
    where i.id = p_invite_id
      and i.reservation_id = p_reservation_id
-     and i.used_at is null;
+     and i.used_at is null
+     and exists (
+       select 1 from public.team_invite_registrations r
+        where r.invite_id = i.id
+          and r.reservation_id = p_reservation_id
+     );
 
   get diagnostics v_rows = row_count;
   if v_rows = 1 then
