@@ -79,6 +79,37 @@ create policy "Members can update their own display name" on public.profiles
     and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
     and public.jwt_invite_is_committed());
 
+
+-- Restrictive guards are intentional: permissive PostgreSQL policies are OR-combined.
+-- Replacing only a known policy name is not sufficient if another permissive policy
+-- also grants access. These guards AND the invite/profile condition with every
+-- applicable authenticated policy while preserving the repository's existing grants.
+drop policy if exists "OTP committed invite guard projects" on public.projects;
+create policy "OTP committed invite guard projects" on public.projects
+  as restrictive for select to authenticated
+  using (active = true
+    and id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
+    and public.jwt_invite_is_committed()
+    and exists (select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.project_id = projects.id and p.active = true));
+
+drop policy if exists "OTP committed invite guard profiles select" on public.profiles;
+create policy "OTP committed invite guard profiles select" on public.profiles
+  as restrictive for select to authenticated
+  using (active = true
+    and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
+    and public.jwt_invite_is_committed());
+
+drop policy if exists "OTP committed invite guard profiles update" on public.profiles;
+create policy "OTP committed invite guard profiles update" on public.profiles
+  as restrictive for update to authenticated
+  using (id = (select auth.uid()) and active = true
+    and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
+    and public.jwt_invite_is_committed())
+  with check (id = (select auth.uid()) and active = true
+    and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
+    and public.jwt_invite_is_committed());
+
 create or replace function public.pin_team_invite_registration(
   p_invite_id uuid, p_reservation_id uuid, p_user_id uuid, p_email text,
   p_project_id uuid, p_role text, p_display_name text
