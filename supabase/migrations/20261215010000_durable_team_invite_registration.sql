@@ -118,9 +118,9 @@ language plpgsql security definer set search_path = ''
 as $function$
 begin
   if p_invite_id is null or p_reservation_id is null or p_user_id is null
-     or p_email is null or pg_catalog.length(pg_catalog.trim(p_email)) = 0
+     or p_email is null or pg_catalog.length(pg_catalog.btrim(p_email)) = 0
      or p_project_id is null or p_role is null or p_role not in ('developer','administrador','parceiro','membro')
-     or p_display_name is null or pg_catalog.length(pg_catalog.trim(p_display_name)) < 2 then
+     or p_display_name is null or pg_catalog.length(pg_catalog.btrim(p_display_name)) < 2 then
     return false;
   end if;
 
@@ -134,15 +134,15 @@ begin
   if not found then return false; end if;
 
   insert into public.team_invite_registrations(invite_id, reservation_id, user_id, email, project_id, role, display_name)
-  values (p_invite_id, p_reservation_id, p_user_id, pg_catalog.lower(pg_catalog.trim(p_email)),
-          p_project_id, p_role, pg_catalog.trim(p_display_name))
+  values (p_invite_id, p_reservation_id, p_user_id, pg_catalog.lower(pg_catalog.btrim(p_email)),
+          p_project_id, p_role, pg_catalog.btrim(p_display_name))
   on conflict (invite_id) do nothing;
 
   return exists (select 1 from public.team_invite_registrations r
     where r.invite_id = p_invite_id and r.reservation_id = p_reservation_id
-      and r.user_id = p_user_id and r.email = pg_catalog.lower(pg_catalog.trim(p_email))
+      and r.user_id = p_user_id and r.email = pg_catalog.lower(pg_catalog.btrim(p_email))
       and r.project_id = p_project_id and r.role = p_role
-      and r.display_name = pg_catalog.trim(p_display_name));
+      and r.display_name = pg_catalog.btrim(p_display_name));
 end;
 $function$;
 
