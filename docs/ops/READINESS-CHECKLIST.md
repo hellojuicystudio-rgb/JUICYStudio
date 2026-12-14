@@ -115,11 +115,16 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 - [x] Código juicy-auth v9 está versionado no repositório novo e é idêntico ao arquivo da antiga PR #4.
 - [x] A rota /api/auth/me existe e valida o access token via db.auth.getUser(token).
 - [x] Manter verify_jwt = false sem alteração nesta revisão.
-- [ ] Confirmar qual versão de juicy-auth está realmente ativa no Supabase.
-- [ ] Confirmar existência e assinaturas de team_invites, check_auth_rate_limit, consume_team_invite e create_profile_for_user.
-- [ ] Confirmar constraints, índices, grants e RLS de profiles, projects e team_invites.
-- [ ] Criar baseline versionada das dependências SQL/RPC do banco Juice.
-- [ ] Testar OTP completo em ambiente de teste antes de qualquer republicação.
+- [x] Confirmar que juicy-auth v9 está ativa no Supabase e que `index.ts` corresponde byte a byte à versão da branch.
+- [x] Confirmar a existência das RPCs `reserve_team_invite`, `commit_team_invite` e `release_team_invite`, além das tabelas e controles de convite observados.
+- [ ] Conferir as assinaturas, retornos, grants e comportamento transacional dessas três RPCs contra o banco antes de qualquer republicação.
+- [ ] Corrigir a janela de autoridade do cadastro OTP e implementar recuperação reconciliável após resultado ambíguo de `commit_team_invite`.
+- [ ] Atualizar a documentação para refletir as RPCs realmente usadas; remover referências obsoletas a `consume_team_invite` quando não forem dependências do fluxo v9.
+- [ ] Criar baseline versionada e verificável das migrations/RPCs do banco Juice, sem aplicar SQL em produção nesta etapa.
+- [ ] Executar testes completos do fluxo OTP em ambiente de teste antes de qualquer republicação.
+- [ ] Avaliar a proteção contra senhas vazadas atualmente desabilitada e os avisos de desempenho das políticas RLS; qualquer alteração em produção exige aprovação separada.
+- [x] Confirmar 63 buckets de rate limit e zero buckets atualmente bloqueados; a contagem não substitui a análise dos logs HTTP 429/eventos de rate limit.
+- [ ] Obter contagem confiável dos HTTP 429 e eventos `AUTH_RATE_LIMITED`, sem expor IPs, e-mails ou identificadores pessoais.
 
 ## 9. WhatsApp e Integrações futuras
 
@@ -138,15 +143,53 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 - [ ] Confirmar revogação dos tokens GitHub compartilhados em conversas anteriores; isso só o proprietário pode fazer.
 - [ ] Manter segredos somente nos gerenciadores apropriados.
 
-## 11. Ordem segura
+## 11. Ordem de prioridade corrigida
 
-1. [ ] Concluir ADR e limpeza do gateway no repositório novo.
-2. [ ] Aguardar CI e CodeRabbit no HEAD final.
-3. [ ] Revisar e, se aprovado, mesclar PR #2 em main do repositório novo.
-4. [ ] Validar a API em ambiente de teste.
-5. [ ] Abrir PR própria para integrar o formulário no repositório Castro_BBQ.
-6. [ ] Só depois sincronizar o conjunto aprovado com o repositório antigo Juicy-Studio.
-7. [ ] Aprovar separadamente qualquer escrita no Supabase ou deploy na Cloudflare.
+A ordem abaixo é a sequência de execução recomendada. Prioridade não significa autorização para alterar produção: SQL, RLS, grants, policies, dados e deploys continuam sujeitos a aprovação específica.
+
+### P0 — Juice: integridade do cadastro e autenticação
+
+1. [ ] Revisar o fluxo OTP completo em `supabase/functions/juicy-auth/index.ts`, especialmente criação do usuário, perfil, reserva/commit/release do convite e tratamento de erros.
+2. [ ] Fechar a janela de autoridade durante o registro e tornar a recuperação após resultado ambíguo de `commit_team_invite` reconciliável, sem apagar um usuário cujo cadastro possa já ter sido concluído.
+3. [ ] Validar as assinaturas, retornos, grants e semântica das RPCs `reserve_team_invite`, `commit_team_invite` e `release_team_invite` contra o banco real.
+4. [ ] Corrigir README e documentação das dependências SQL/RPC e preparar baseline versionada do banco.
+5. [ ] Testar OTP, convites, repetição de requisições e falhas intermediárias em ambiente de teste.
+
+### P0 — Juice: segurança operacional do OTP
+
+6. [ ] Investigar logs de HTTP 429 e eventos `AUTH_RATE_LIMITED`, separados por escopo quando disponível, sem expor dados pessoais.
+7. [ ] Avaliar a proteção contra senhas vazadas, atualmente desabilitada.
+8. [ ] Revisar os avisos de desempenho das políticas RLS em `profiles` e `projects`. Não alterar políticas nesta etapa; qualquer mudança exige revisão e aprovação específicas.
+
+### P1 — Castro: integridade das operações administrativas
+
+9. [ ] Conferir novamente tipos, constraints e relacionamentos reais de `castro_quote_requests` e `castro_audit_log`.
+10. [ ] Projetar e testar uma RPC transacional para que atualização do orçamento e gravação da auditoria sejam atômicas.
+11. [ ] Validar autorização administrativa por `castro_team_members` e definir o provisionamento seguro do proprietário. Não inserir membros em produção sem aprovação.
+
+### P1 — Castro: recebimento público de orçamentos
+
+12. [ ] Testar o Worker `castro-api` em ambiente de teste com Supabase e Turnstile reais, incluindo rate limit, erros, duplicidade e reenvio.
+13. [ ] Confirmar secrets, bindings, namespace, origens permitidas e hostnames no Cloudflare sem revelar valores.
+14. [ ] Abrir PR própria em `Castro_BBQ` para substituir o POST direto ao PostgREST por `POST /api/quotes`, enviar o token Turnstile e tratar falhas sem afirmar que o orçamento foi salvo quando não foi.
+15. [ ] Executar smoke test ponta a ponta e confirmar persistência do pedido antes de liberar o fluxo em produção.
+
+### P2 — JUICYStudio: revisão e integração do código
+
+16. [ ] Resolver os apontamentos válidos do CodeRabbit e revisar os threads desatualizados no PR #2.
+17. [ ] Rodar novamente CI, scanner de segredos/dados pessoais e testes no HEAD final.
+18. [ ] Conferir documentação, migrations e checklist contra o estado real dos dois projetos Supabase.
+19. [ ] Após os bloqueios P0/P1 e os checks aprovados, decidir o merge do PR #2 em `main` do repositório novo. Merge não significa deploy.
+
+### P3 — Publicação controlada
+
+20. [ ] Com aprovação específica, publicar primeiro o gateway Castro e validar health checks, autenticação, Turnstile e persistência.
+21. [ ] Com aprovação específica, publicar a integração do site Castro e executar smoke tests de produção.
+22. [ ] Republicar `juicy-auth` somente se houver mudança necessária, revisada e testada; manter `verify_jwt = false` até decisão arquitetural explícita.
+
+### P4 — Sincronização do repositório antigo
+
+23. [ ] Somente depois de o `JUICYStudio` estar consolidado, testado e aprovado, sincronizar as alterações selecionadas com `Juicy-Studio`, preservando a configuração Cloudflare existente.
 
 **Merge de código não significa deploy.** Nenhum item deste checklist autoriza publicação ou alteração de produção.
 
