@@ -281,7 +281,7 @@ Deno.serve(async (req: Request) => {
         return json(await loginWithPassword(db, profile.email, password));
       } catch (error) {
         const status = Number((error as { status?: number }).status) || 401;
-        return json({ error: status === 403 ? "REGISTRATION_PENDING" : "INVALID_CREDENTIALS" }, status);
+        return json({ error: status === 403 ? "REGISTRATION_PENDING" : status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status);
       }
     }
 
@@ -323,8 +323,9 @@ Deno.serve(async (req: Request) => {
         let auth;
         try {
           auth = await authenticatePassword(email, password);
-        } catch {
-          return json({ error: "INVALID_CREDENTIALS" }, 401);
+        } catch (error) {
+          const status = Number((error as { status?: number }).status) || 401;
+          return json({ error: status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status);
         }
         const committed = await commitInvite(db, pending.invite_id, pending.reservation_id);
         if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
@@ -362,8 +363,9 @@ Deno.serve(async (req: Request) => {
         let auth;
         try {
           auth = await authenticatePassword(email, password);
-        } catch {
-          return json({ error: "INVALID_CREDENTIALS" }, 401);
+        } catch (error) {
+          const status = Number((error as { status?: number }).status) || 401;
+          return json({ error: status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status);
         }
         const { data: pinned, error: pinError } = await db.rpc("pin_team_invite_registration", {
           p_invite_id: metadata.invite_id,
@@ -422,7 +424,8 @@ Deno.serve(async (req: Request) => {
       });
       if (createError || !created.user) {
         if (createError?.message?.toLowerCase().includes("already")) {
-          await releaseInvite(db, invite.invite_id, reservationId);
+          // A prior Auth creation may have succeeded despite an ambiguous response.
+          // Keep the lease to expire naturally; do not release a possibly related invite.
           return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
         }
         return json({ error: "ACCOUNT_CREATION_FAILED" }, 409);
@@ -462,8 +465,9 @@ Deno.serve(async (req: Request) => {
       let auth;
       try {
         auth = await authenticatePassword(email, password);
-      } catch {
-        return json({ error: "INVALID_CREDENTIALS" }, 401);
+      } catch (error) {
+        const status = Number((error as { status?: number }).status) || 401;
+        return json({ error: status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status);
       }
 
       const committed = await commitInvite(db, invite.invite_id, reservationId);
