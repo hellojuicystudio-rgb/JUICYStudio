@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
   JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}").default;
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
 
 if (!SUPABASE_URL || !SERVICE_KEY) throw new Error("SUPABASE_SERVER_CONFIG_MISSING");
 
@@ -24,6 +25,13 @@ const json = (body: unknown, status = 200) =>
 const client = () => createClient(SUPABASE_URL, SERVICE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 });
+
+const authClient = () => {
+  if (!ANON_KEY) throw Object.assign(new Error("AUTH_PUBLIC_KEY_MISSING"), { status: 503 });
+  return createClient(SUPABASE_URL, ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+};
 
 async function sha256(value: string) {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -95,7 +103,7 @@ async function inviteIsCommitted(db: ReturnType<typeof client>, metadata: Record
 
 async function authenticatePassword(email: string, password: string) {
   // Isolated client: never replace the service-role identity used by privileged RPCs.
-  const authDb = client();
+  const authDb = authClient();
   const { data, error } = await authDb.auth.signInWithPassword({ email, password });
   if (error || !data.session || !data.user) {
     throw Object.assign(new Error("INVALID_CREDENTIALS"), { status: 401 });
@@ -109,9 +117,12 @@ async function ensureRegistrationProfile(
 ) {
   const metadata = user.app_metadata ?? {};
   const { data: existing, error: readError } = await db.from("profiles")
-    .select("id").eq("id", user.id).maybeSingle();
+    .select("id,project_id,role,email").eq("id", user.id).maybeSingle();
   if (readError) return false;
-  if (existing) return true;
+  if (existing) {
+    return existing.project_id === metadata.project_id && existing.role === metadata.role &&
+      existing.email?.toLowerCase() === user.email?.toLowerCase();
+  }
 
   const projectId = metadata.project_id;
   const role = metadata.role;
@@ -131,8 +142,9 @@ async function ensureRegistrationProfile(
   // The RPC may have committed even if its response was lost. Re-read before
   // reporting a pending registration; never delete the Auth user on ambiguity.
   const { data: after, error: afterError } = await db.from("profiles")
-    .select("id").eq("id", user.id).maybeSingle();
-  return !afterError && Boolean(after);
+    .select("id,project_id,role,email").eq("id", user.id).maybeSingle();
+  return !afterError && Boolean(after && after.project_id === projectId && after.role === role &&
+    after.email?.toLowerCase() === user.email?.toLowerCase());
 }
 
 async function findPendingRegistration(db: ReturnType<typeof client>, email: string) {
@@ -459,7 +471,7 @@ Deno.serve(async (req: Request) => {
     if (req.method === "POST" && path.endsWith("/api/auth/refresh")) {
       const body = await readBody(req);
       if (typeof body.refreshToken !== "string") return json({ error: "INVALID_REFRESH_TOKEN" }, 400);
-      const authDb = client();
+      const authDb = authClient();
       const { data, error } = await authDb.auth.refreshSession({ refresh_token: body.refreshToken });
       if (error || !data.session || !data.user) return json({ error: "INVALID_REFRESH_TOKEN" }, 401);
       if (!await inviteIsCommitted(db, data.user.app_metadata ?? {})) {
