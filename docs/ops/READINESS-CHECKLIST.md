@@ -63,7 +63,7 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 
 ## 4. Estado Git e checks
 
-- [x] HEAD de código/documentação revisado: fdd43d932c7f6eaae8a0b44dd7431c7733f2f568.
+- [x] Último commit com alterações de código/arquitetura: fdd43d932c7f6eaae8a0b44dd7431c7733f2f568; o commit atual posterior atualiza somente este checklist.
 
 - [x] Branch feat/base-modular sincronizada com main por merge commit, sem force push.
 - [x] Comparação atual: 17 commits à frente e 0 atrás.
