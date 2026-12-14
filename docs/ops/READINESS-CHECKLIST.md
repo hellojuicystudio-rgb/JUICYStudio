@@ -39,8 +39,9 @@ Este documento é o registro vivo do que foi inspecionado, corrigido, testado e 
 ### Repositório novo — JUICYStudio
 
 - [x] Identificar PR #2 como a única PR aberta encontrada no repositório novo.
-- [ ] Corrigir a PR #2 com o ADR atualizado, a decisão de WhatsApp por QR Code como requisito futuro e a remoção do helper empresarial sem uso.
-- [ ] Aguardar todos os checks no SHA mais recente da PR #2.
+- [x] Corrigir a PR #2 com ADR atualizado, requisito futuro de WhatsApp por QR Code e remoção do helper empresarial sem uso.
+- [x] GitHub Actions passou no HEAD fdd43d932c7f6eaae8a0b44dd7431c7733f2f568: qualidade e scanner de segredos/dados pessoais.
+- [ ] Aguardar o CodeRabbit terminar a revisão do HEAD atual.
 - [ ] Revisar o resultado final do CodeRabbit/Verify no repositório correto.
 - [ ] Só então decidir o merge da PR #2 para main. Merge não significa deploy.
 
@@ -62,8 +63,10 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 
 ## 4. Estado Git e checks
 
+- [x] HEAD de código/documentação revisado: fdd43d932c7f6eaae8a0b44dd7431c7733f2f568.
+
 - [x] Branch feat/base-modular sincronizada com main por merge commit, sem force push.
-- [x] Comparação anterior: 16 commits à frente e 0 atrás; confirmar novamente após os últimos commits.
+- [x] Comparação atual: 17 commits à frente e 0 atrás.
 - [x] GitHub Actions passou no push do HEAD anterior: frontend lint/test/build/verify:build, testes do Worker e Wrangler dry-run.
 - [x] Scanner de segredos/dados pessoais passou no pull_request do HEAD anterior.
 - [ ] Checks precisam ser confirmados no SHA mais recente; resultados de commits anteriores não substituem a execução do HEAD atual.
