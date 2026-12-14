@@ -338,7 +338,7 @@ Deno.serve(async (req: Request) => {
           !authRecordError &&
           user?.email?.toLowerCase() === email &&
           pending.email === email &&
-          metadata.registration_flow === "juicy-auth-otp-v10" &&
+          ["juicy-auth-otp-v9", "juicy-auth-otp-v10"].includes(String(metadata.registration_flow)) &&
           metadata.invite_id === pending.invite_id &&
           metadata.invite_reservation_id === pending.reservation_id &&
           typeof pending.project_id === "string" &&
