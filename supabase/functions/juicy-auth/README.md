@@ -19,13 +19,14 @@ A função depende das tabelas `profiles`, `projects`, `team_invites` e `team_in
 
 Assinaturas verificadas por leitura no projeto remoto em 2026-12-14:
 
-- `reserve_team_invite(p_code_hash text, p_reservation_id uuid)` retorna `TABLE(invite_id uuid, project_id uuid, role text)`. Reserva atomicamente um convite não consumido e ainda válido; uma reserva anterior pode ser retomada pelo mesmo identificador ou substituída após dois minutos.
+- `reserve_team_invite(p_code_hash text, p_reservation_id uuid)` retorna `TABLE(invite_id uuid, project_id uuid, role text)`. Reserva atomicamente um convite não consumido e ainda válido; antes do pin durável, uma reserva expirada pode ser substituída após dois minutos.
+- `pin_team_invite_registration(p_invite_id uuid, p_reservation_id uuid, p_user_id uuid, p_email text, p_project_id uuid, p_role text, p_display_name text)` retorna `boolean`. Fixa o convite a um único usuário Auth e guarda os dados mínimos para recuperação. O pin e a reserva usam lock da mesma linha; depois do pin não existe takeover.
 - `commit_team_invite(p_invite_id uuid, p_reservation_id uuid)` retorna `boolean`. Confirma somente a reserva correspondente e é idempotente para o mesmo identificador já consumido.
 - `release_team_invite(p_invite_id uuid, p_reservation_id uuid)` retorna `boolean`. Libera somente a reserva correspondente ainda não consumida.
 
 O código v10 não chama `consume_team_invite`; essa RPC não é dependência do fluxo atual. As definições SQL completas, grants e baseline das demais dependências ainda precisam ser versionados e verificados antes de considerar a instalação reproduzível. Nenhuma migração do projeto Juice foi aplicada por esta alteração.
 
-No registro OTP v10, `team_invite_registrations` fixa duravelmente um convite a um único usuário Auth antes da criação do perfil. A migration `20261215010000_durable_team_invite_registration.sql` altera a reserva para bloquear takeover após esse pin, serializando pin e takeover pelo lock da linha do convite. A recuperação localiza o registro pelo e-mail, exige autenticação de senha antes de consumir o convite e só devolve sessão depois de confirmar o commit e garantir o perfil. `/api/auth/login`, `/api/auth/refresh` e `/api/auth/me` bloqueiam registros ainda não confirmados. Falhas ambíguas preservam o usuário e o pin para repetição segura; nenhum cleanup concorrente apaga uma conta já vinculada a um convite.
+No registro OTP v10, `team_invite_registrations` fixa duravelmente um convite a um único usuário Auth antes da criação do perfil. `project_id` e `role` ficam fora de `app_metadata` até o convite ser consumido; o perfil também só é criado/reativado depois do commit. A migration `20261215010000_durable_team_invite_registration.sql` altera a reserva para bloquear takeover após esse pin, serializando pin e takeover pelo lock da linha do convite. A recuperação localiza o registro pelo e-mail, exige autenticação de senha antes de consumir o convite e só devolve sessão depois de confirmar o commit e garantir o perfil. `/api/auth/login`, `/api/auth/refresh` e `/api/auth/me` bloqueiam registros ainda não confirmados. Falhas ambíguas preservam o usuário e o pin para repetição segura; nenhum cleanup concorrente apaga uma conta já vinculada a um convite.
 
 ## Configuração e segurança
 
@@ -36,10 +37,10 @@ O código atual mantém Access-Control-Allow-Origin: *. Isso está documentado c
 
 ## Migration v10 — pré-requisitos e implantação
 
-A migration cria `public.team_invite_registrations`, habilita RLS sem conceder acesso a `anon` ou `authenticated`, e restringe as RPCs a `service_role`. Ela redefine as três RPCs de convite para:
+A migration cria `public.team_invite_registrations`, habilita RLS sem conceder acesso a `anon` ou `authenticated`, e restringe as RPCs a `service_role`. Ela também atualiza a policy de leitura de `projects` para exigir perfil ativo, a policy de atualização do próprio perfil e desativa perfis v9 cujo convite ainda não foi consumido. Ela redefine as três RPCs de convite para:
 - serializar `pin_team_invite_registration` e `reserve_team_invite` com lock da linha de `team_invites`;
 - impedir que uma reserva expirada seja tomada depois que um usuário foi fixado ao convite;
 - permitir commit idempotente somente para o registro fixado;
 - impedir release de uma reserva já fixada.
 
-**Atenção:** esta migration é proposta versionada no Git e não foi aplicada ao Supabase. Antes de aplicar em staging, inventariar registros pendentes criados pelo v9, reconciliar manualmente os convites com reserva já substituída, verificar a ausência prévia da tabela e validar as grants efetivas. Não publicar a Edge Function v10 antes da migration estar aplicada e testada no ambiente correspondente.
+**Atenção:** esta migration é proposta versionada no Git e não foi aplicada ao Supabase. Antes de aplicar em staging, inventariar registros pendentes criados pelo v9, reconciliar manualmente os convites com reserva já substituída, verificar a ausência prévia da tabela, validar as grants efetivas e testar as mudanças de RLS/desativação de perfis. Não publicar a Edge Function v10 antes da migration estar aplicada e testada no ambiente correspondente.
