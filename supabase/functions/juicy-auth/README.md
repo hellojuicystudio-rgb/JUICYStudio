@@ -2,9 +2,9 @@
 
 ## Estado do código
 
-- Código versionado nesta branch: **v9**, sincronizado do repositório anterior para revisão.
+- Código versionado nesta branch: **v10**, sincronizado do repositório anterior para revisão.
 - Última versão publicada registrada no histórico deste projeto: **v7**.
-- A v9 **não deve ser considerada publicada** até que a versão ativa seja confirmada diretamente no painel/logs do Supabase.
+- A v10 **não deve ser considerada publicada** até que a versão ativa seja confirmada diretamente no painel/logs do Supabase.
 - verify_jwt = false permanece inalterado.
 
 Este README descreve o estado conhecido do repositório, não prova o estado atual do projeto remoto. Antes de qualquer publicação, comparar o código remoto com esta versão, revisar migrações e obter aprovação explícita.
@@ -15,7 +15,7 @@ Este README descreve o estado conhecido do repositório, não prova o estado atu
 
 ## Dependências do banco
 
-A função depende das tabelas `profiles`, `projects` e `team_invites`, além das RPCs `check_auth_rate_limit`, `create_profile_for_user`, `reserve_team_invite`, `commit_team_invite` e `release_team_invite`.
+A função depende das tabelas `profiles`, `projects`, `team_invites` e `team_invite_registrations`, além das RPCs `check_auth_rate_limit`, `create_profile_for_user`, `reserve_team_invite`, `pin_team_invite_registration`, `commit_team_invite` e `release_team_invite`.
 
 Assinaturas verificadas por leitura no projeto remoto em 2026-12-14:
 
@@ -23,12 +23,23 @@ Assinaturas verificadas por leitura no projeto remoto em 2026-12-14:
 - `commit_team_invite(p_invite_id uuid, p_reservation_id uuid)` retorna `boolean`. Confirma somente a reserva correspondente e é idempotente para o mesmo identificador já consumido.
 - `release_team_invite(p_invite_id uuid, p_reservation_id uuid)` retorna `boolean`. Libera somente a reserva correspondente ainda não consumida.
 
-O código v9 não chama `consume_team_invite`; essa RPC não é dependência do fluxo atual. As definições SQL completas, grants e baseline das demais dependências ainda precisam ser versionados e verificados antes de considerar a instalação reproduzível. Nenhuma migração do projeto Juice foi aplicada por esta alteração.
+O código v10 não chama `consume_team_invite`; essa RPC não é dependência do fluxo atual. As definições SQL completas, grants e baseline das demais dependências ainda precisam ser versionados e verificados antes de considerar a instalação reproduzível. Nenhuma migração do projeto Juice foi aplicada por esta alteração.
 
-No registro OTP, a v9 grava metadados de reconciliação gerados no servidor. Se a resposta do commit for ambígua, a função preserva usuário/perfil/reserva e retorna `REGISTRATION_PENDING`; uma repetição com o mesmo e-mail e senha pode reconciliar o commit. Se a reserva já tiver sido tomada por outra tentativa após o lease de dois minutos, a reconciliação não é automática e exige revisão operacional.
+No registro OTP v10, `team_invite_registrations` fixa duravelmente um convite a um único usuário Auth antes da criação do perfil. A migration `20261215010000_durable_team_invite_registration.sql` altera a reserva para bloquear takeover após esse pin, serializando pin e takeover pelo lock da linha do convite. A recuperação localiza o registro pelo e-mail, exige autenticação de senha antes de consumir o convite e só devolve sessão depois de confirmar o commit e garantir o perfil. `/api/auth/login`, `/api/auth/refresh` e `/api/auth/me` bloqueiam registros ainda não confirmados. Falhas ambíguas preservam o usuário e o pin para repetição segura; nenhum cleanup concorrente apaga uma conta já vinculada a um convite.
 
 ## Configuração e segurança
 
 Variáveis usadas pelo runtime: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY ou SUPABASE_SECRET_KEYS. Nunca commitar essas chaves.
 
 O código atual mantém Access-Control-Allow-Origin: *. Isso está documentado como pendência e não foi alterado nem publicado. Qualquer restrição de CORS exige confirmar os domínios oficiais e aprovação antes de republicar a Edge Function.
+
+
+## Migration v10 — pré-requisitos e implantação
+
+A migration cria `public.team_invite_registrations`, habilita RLS sem conceder acesso a `anon` ou `authenticated`, e restringe as RPCs a `service_role`. Ela redefine as três RPCs de convite para:
+- serializar `pin_team_invite_registration` e `reserve_team_invite` com lock da linha de `team_invites`;
+- impedir que uma reserva expirada seja tomada depois que um usuário foi fixado ao convite;
+- permitir commit idempotente somente para o registro fixado;
+- impedir release de uma reserva já fixada.
+
+**Atenção:** esta migration é proposta versionada no Git e não foi aplicada ao Supabase. Antes de aplicar em staging, inventariar registros pendentes criados pelo v9, verificar a ausência prévia da tabela e validar as grants efetivas. Não publicar a Edge Function v10 antes da migration estar aplicada e testada no ambiente correspondente.
