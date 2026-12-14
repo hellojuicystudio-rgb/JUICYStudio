@@ -1,0 +1,37 @@
+name: Deploy JUICYStudio frontend to Cloudflare Pages
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/frontend-cloudflare-pages.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Lint, test and build frontend
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm test
+          npm run build
+      - name: Ensure Cloudflare Pages project exists
+        run: |
+          if ! npx --yes wrangler@4 pages project list | grep -q "juicystudio"; then
+            npx --yes wrangler@4 pages project create juicystudio --production-branch=main
+          fi
+      - name: Deploy frontend
+        run: npx --yes wrangler@4 pages deploy frontend/dist --project-name=juicystudio --branch=main

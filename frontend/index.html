@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JUICYStudio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body class="min-h-screen w-full bg-[#0B0B0D] flex flex-col justify-between antialiased selection:bg-[#BED2C3] selection:text-[#0B0B0D] relative">
+
+  <!-- Filtro SVG Gooey / Metaball (Ink Fill) para separação líquida dos CodeSlots -->
+  <svg class="fixed w-0 h-0 pointer-events-none" aria-hidden="true">
+    <defs>
+      <filter id="inkGooeyFilter">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="blur" />
+        <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -9" result="goo" />
+        <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Background ASCII Click-Ripple Canvas -->
+  <canvas id="asciiRippleCanvas" class="fixed inset-0 z-0 w-full h-full pointer-events-none" aria-hidden="true"></canvas>
+
+  <main class="relative z-10 w-full flex-1 pointer-events-none">
+
+    <!-- Título JUICYStudio -->
+    <div id="brandStage" class="brand-state-pre flex flex-col items-center text-center whitespace-nowrap">
+      <h1 id="brandWordmark" aria-label="JUICYStudio" class="is-rolling text-4xl sm:text-5xl font-extrabold tracking-[-0.045em] text-[#E6EAE3] select-none flex items-baseline">
+        <span aria-hidden="true">J</span>
+        <span aria-hidden="true" class="roll-char" style="--roll-delay: 0s;">
+          <span class="roll-front">U</span>
+          <span class="roll-back">U</span>
+        </span>
+        <span aria-hidden="true">I</span>
+        <span aria-hidden="true">C</span>
+        <span aria-hidden="true" class="roll-char" style="--roll-delay: 0.14s;">
+          <span class="roll-front">Y</span>
+          <span class="roll-back">Y</span>
+        </span>
+        <span aria-hidden="true" class="font-studio-italic flex items-baseline">
+          <span class="roll-char" style="--roll-delay: 0.28s;">
+            <span class="roll-front">S</span>
+            <span class="roll-back">S</span>
+          </span>
+          <span class="text-[#BED2C3]">tudi</span>
+          <span class="roll-char" style="--roll-delay: 0.42s;">
+            <span class="roll-front">o</span>
+            <span class="roll-back">o</span>
+          </span>
+        </span>
+      </h1>
+    </div>
+
+    <!-- Auth Floating Form -->
+    <section id="authCardWrap" class="w-full max-w-[330px] px-4 sm:px-0 auth-hidden space-y-5">
+
+      <!-- Identificação dinâmica (rotaciona ao pular para a senha) -->
+      <div class="cinema-item identity-banner text-sm font-normal text-[#8F968F]" style="--stagger: 80ms;">
+        <span id="identityLine" class="identity-line identity-active">Identifique seu acesso</span>
+      </div>
+
+      <form id="authForm" novalidate class="space-y-3">
+        <div id="identifierMorph" class="identifier-morph cinema-item" style="--stagger: 170ms;">
+          <!-- Modo padrão: e-mail, nome, ID ou código -->
+          <div id="emailWrap" class="pill-input-wrap identifier-layer layer-visible">
+            <canvas class="input-ascii-canvas" aria-hidden="true"></canvas>
+            <input id="emailInput" type="text" autocomplete="username" aria-label="Digite seu e-mail, nome, ID ou código" class="pill-input w-full px-5 py-3 text-sm" />
+            <div id="emailHintOverlay" class="input-hint-overlay">
+              <span id="emailHintText" class="input-hint-text hint-active">Digite seu e-mail, nome, ID ou código</span>
+            </div>
+            <span id="emailDot" class="typing-dot"></span>
+          </div>
+
+          <!-- Modo CodeSlots (6 dígitos com vidro translúcido + inversão ASCII) -->
+          <div id="codeSlotsLayer" class="identifier-layer layer-hidden" aria-label="Código OTP de 6 dígitos">
+            <div id="codeSlotsRow" class="code-slots-row">
+              <div class="slots-gooey-bg" aria-hidden="true">
+                <span class="gooey-drop"></span>
+                <span class="gooey-drop"></span>
+                <span class="gooey-drop"></span>
+                <span class="gooey-drop"></span>
+                <span class="gooey-drop"></span>
+                <span class="gooey-drop"></span>
+              </div>
+              <canvas id="slotsAsciiCanvas" aria-hidden="true"></canvas>
+              <div class="code-slot" data-slot="0" style="--slot-delay: 0ms;"></div>
+              <div class="code-slot" data-slot="1" style="--slot-delay: 20ms;"></div>
+              <div class="code-slot" data-slot="2" style="--slot-delay: 40ms;"></div>
+              <div class="code-slot" data-slot="3" style="--slot-delay: 60ms;"></div>
+              <div class="code-slot" data-slot="4" style="--slot-delay: 80ms;"></div>
+              <div class="code-slot" data-slot="5" style="--slot-delay: 100ms;"></div>
+            </div>
+            <input id="otpHiddenInput" type="text" inputmode="text" maxlength="6" autocomplete="one-time-code" aria-label="Código OTP" class="absolute inset-0 w-full h-full opacity-0 z-[3] text-[16px] cursor-text" />
+          </div>
+        </div>
+
+        <!-- Campo de e-mail liberado dinamicamente ao validar código OTP de equipe -->
+        <div id="otpEmailExpand" class="otp-expand-wrap">
+          <div id="otpEmailWrap" class="pill-input-wrap">
+            <canvas class="input-ascii-canvas" aria-hidden="true"></canvas>
+            <input id="otpEmailInput" type="email" autocomplete="email" aria-label="Seu novo e-mail de acesso" class="pill-input w-full px-5 py-3 text-sm" />
+            <div id="otpEmailHintOverlay" class="input-hint-overlay">
+              <span id="otpEmailHintText" class="input-hint-text hint-active">Cadastre seu e-mail</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="passwordWrap" class="pill-input-wrap cinema-item" style="--stagger: 260ms;">
+          <canvas class="input-ascii-canvas" aria-hidden="true"></canvas>
+          <input id="passwordInput" type="password" minlength="12" autocomplete="current-password" aria-label="Sua senha" class="pill-input w-full pl-5 pr-11 py-3 text-sm" />
+          <div id="passwordHintOverlay" class="input-hint-overlay">
+            <span id="passwordHintText" class="input-hint-text hint-active">Digite sua senha</span>
+          </div>
+          <button type="button" id="togglePasswordBtn" aria-label="Mostrar senha" class="absolute right-4 top-1/2 -translate-y-1/2 text-[#6B706B] hover:text-[#E6EAE3] cursor-pointer transition">
+            <i data-lucide="eye" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="cinema-item" style="--stagger: 350ms;">
+          <button id="submitBtn" type="submit" class="pill-btn-primary w-full py-3 px-5 text-sm font-semibold cursor-pointer">
+            <span id="btnLiquidFill" class="btn-liquid-fill" aria-hidden="true"></span>
+            <canvas id="btnAsciiCanvas" aria-hidden="true"></canvas>
+            <span id="submitBtnText" class="relative z-[2]">Entrar</span>
+          </button>
+        </div>
+      </form>
+
+    </section>
+
+    <!-- Saudação limpa pós-login -->
+    <section id="welcomeStage" class="w-full max-w-sm px-4 flex flex-col items-center text-center space-y-6 welcome-hidden">
+      <div class="space-y-2">
+        <p class="text-base sm:text-lg font-normal tracking-wide text-[#BED2C3]">Bem-vindo,</p>
+        <h2 id="welcomeUserName" class="text-5xl sm:text-6xl font-bold tracking-tight text-[#E6EAE3]">Nome-Removido</h2>
+      </div>
+    </section>
+
+  </main>
+
+  <div class="h-4 relative z-10 pointer-events-none"></div>
+</body>
+</html>
