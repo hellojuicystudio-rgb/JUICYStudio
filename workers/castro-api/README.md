@@ -35,6 +35,14 @@ Campos esperados:
 
 Resposta 201: success=true e um código CBQ. Campos de status, orçamento e observações enviados pelo cliente são ignorados: o pedido público sempre nasce com status nova, sem valor orçado e sem observações.
 
+## Proteções do endpoint público
+
+- O corpo JSON é lido em streaming e limitado a 8 KB, inclusive quando Content-Length não é enviado ou é incorreto.
+- O Turnstile é validado no servidor e o hostname retornado pelo Siteverify precisa corresponder ao domínio de produção configurado ou ao padrão restrito de preview usado pelo CORS.
+- Falha de configuração, falha de rede, resposta inválida ou hostname divergente do Turnstile bloqueiam o envio.
+- O rate limit é aplicado antes da leitura do corpo e da validação do Turnstile.
+- CORS não é autenticação: clientes fora do navegador podem forjar o cabeçalho Origin.
+
 ## Autorização do painel
 
 1. O painel envia Authorization: Bearer <token> (sessão do juicy-auth).
@@ -64,20 +72,19 @@ Não configurar WHATSAPP_TOKEN nesta etapa. O helper src/whatsapp.js permanece i
 - QUOTE_RATE_LIMITER usa o Rate Limiting API nativo da Cloudflare.
 - namespace_id é um identificador positivo inteiro, único na conta Cloudflare. Não é um ID de recurso que precise ser criado no painel. O valor 1001 é válido se não colidir com outra binding da mesma conta; reutilizá-lo intencionalmente compartilha contadores para a mesma chave.
 - A regra atual é 10 chamadas por 60 segundos por chave, mas a decisão é aproximada e local a cada localidade Cloudflare, não um limite global rígido. O código usa o IP como chave; redes móveis e NAT podem compartilhar IPs e causar bloqueios colaterais.
-- CORS não é autenticação. O endpoint depende de Turnstile, validação de payload, rate limit e controle de autorização nas rotas administrativas.
 - Para um limite estrito e global, será necessário um mecanismo coordenado, como Durable Objects, após avaliar custo e necessidade.
 
 Referência oficial: https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
 
 ## Observabilidade
 
-O Worker está configurado para enviar logs de invocação e traces para a observabilidade da Cloudflare quando for publicado. Não há publicação nesta etapa.
+O Worker está configurado para enviar logs de invocação e traces para a observabilidade da Cloudflare quando for publicado. Os logs da aplicação registram somente códigos técnicos, sem conteúdo dos pedidos.
 
 ## Testes
 
 Execute node --test workers/castro-api/test/*.test.js.
 
-Os testes cobrem validação de pedidos, recusa de campos administrativos forjados, status/orçamentos e o helper de WhatsApp isolado. Ainda não há teste de integração com o Supabase nem com o Turnstile.
+Os testes cobrem validação de pedidos, recusa de campos administrativos forjados, status/orçamentos, Turnstile (incluindo hostname) e limite real de bytes do corpo. Ainda não há teste de integração com o Supabase nem com o Turnstile real.
 
 ## Pendências antes do deploy
 

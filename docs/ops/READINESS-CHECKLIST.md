@@ -29,15 +29,18 @@ Este documento registra o que foi inspecionado, corrigido, testado e o que ainda
 - [x] Ativar configuração de logs e traces do Worker para quando ele for publicado.
 - [x] Corrigir o README do juicy-auth para distinguir código v9 versionado de versão v7 publicada anteriormente.
 - [x] Documentar que as dependências SQL/RPC do banco Juice ainda precisam de uma baseline versionada e verificação.
+- [x] Validar hostname de retorno do Turnstile contra o domínio de produção ou o padrão restrito de preview.
+- [x] Limitar o corpo JSON por leitura em streaming, mesmo sem Content-Length, nos endpoints públicos e administrativos.
+- [x] Adicionar testes unitários de hostname Turnstile, falha fechada e limite real de bytes.
+- [x] Fazer logs de erro estruturados sem registrar dados do cliente.
 - [ ] Aguardar execução do novo workflow no GitHub Actions e registrar o resultado real.
 - [ ] Revisar qualquer falha do workflow antes de considerar esta PR pronta.
 
 ## 3. Estado conhecido da branch e da PR
 
 - [x] PR #2 aberta e não mesclada na última inspeção.
-- [x] Branch de trabalho estava 9 commits à frente e 1 atrás da main na última comparação.
-- [ ] Incorporar a main na branch de trabalho por merge commit, sem reescrever histórico e sem force push.
-- [ ] Confirmar que a comparação da PR passa a mostrar 0 commits atrás.
+- [x] Incorporar a main na branch de trabalho por merge commit, sem reescrever histórico e sem force push (merge commit 4ee61077403695857b11cca0ce735b89b4dcc9da).
+- [x] Confirmar que a comparação da PR mostra 11 commits à frente e 0 commits atrás.
 - [ ] Confirmar que todos os checks obrigatórios da PR terminam em sucesso.
 - [ ] Reexecutar CodeRabbit/CodeRabbit Verify no HEAD atual. O comentário de Verify visível na PR referencia o repositório antigo juicystudio e o commit e2b04c2; não deve ser tratado como prova de validação do HEAD atual deste repositório.
 
@@ -47,6 +50,7 @@ Este documento registra o que foi inspecionado, corrigido, testado e o que ainda
 - [x] Corrigir o empacotamento da página /castro.html no build de produção.
 - [ ] Confirmar no Actions que npm ci, lint, testes, build e verify:build passam.
 - [ ] Fazer smoke test visual da página /castro.html em preview, com cardápio publicado.
+- [x] Adicionar testes unitários para renderização segura, estado vazio, indisponibilidade e aria-busy do catálogo.
 - [ ] Testar os estados de catálogo carregando, vazio e indisponível no navegador.
 - [ ] Confirmar o domínio de produção e se a origem permitida no Worker corresponde exatamente ao domínio do site.
 - [ ] Confirmar que o formulário público de orçamento usa o endpoint aprovado e envia um token Turnstile válido.
@@ -58,6 +62,9 @@ Este documento registra o que foi inspecionado, corrigido, testado e o que ainda
 - [x] Confirmar que o Worker não está publicado, segundo o estado registrado na documentação do projeto.
 - [x] Confirmar que o código usa CASTRO_SERVICE_ROLE_KEY somente no backend.
 - [x] Confirmar que o código valida payload, ignora campos administrativos enviados pelo visitante e exige Turnstile no endpoint público.
+- [x] Validar o hostname do resultado do Turnstile no servidor e falhar fechado em erro de rede/configuração/resposta.
+- [x] Aplicar limite de 8 KB no corpo público e 4 KB no corpo administrativo, inclusive sem Content-Length.
+- [x] Registrar falhas com logs JSON sem conteúdo de solicitação ou dados pessoais.
 - [x] Adicionar validação Wrangler --dry-run ao workflow; ela não faz deploy.
 - [x] Configurar logs e traces para a futura publicação.
 - [ ] Confirmar no Actions que os testes do Worker e o Wrangler dry-run passam.
@@ -109,7 +116,7 @@ Este documento registra o que foi inspecionado, corrigido, testado e o que ainda
 ## 9. Ordem segura para concluir
 
 1. [ ] Aguardar e corrigir o workflow de qualidade até todos os jobs passarem.
-2. [ ] Sincronizar a branch com main e confirmar 0 commits atrás.
+2. [x] Sincronizar a branch com main e confirmar 0 commits atrás.
 3. [ ] Revisar o diff final e o relatório de segurança.
 4. [ ] Fazer as verificações somente de leitura nos dois projetos Supabase.
 5. [ ] Resolver a baseline SQL do projeto Juice e validar o fluxo OTP em ambiente de teste.

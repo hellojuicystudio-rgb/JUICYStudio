@@ -2,6 +2,7 @@
 // Pedidos públicos: POST /api/quotes (Turnstile + rate limit).
 // Administração: exige sessão do dono emitida pelo juicy-auth e registrada em castro_team_members.
 import { validateQuote, validateStatus, validateBudget } from './validate.js';
+import { readJsonBody, verifyTurnstile } from './security.js';
 
 const PREVIEW_ORIGIN = /^https:\/\/castro-[a-z0-9-]+-jheffy\.vercel\.app$/;
 
@@ -61,14 +62,6 @@ async function requireOwner(request, env) {
   return rows?.length ? user.id : null;
 }
 
-async function verifyTurnstile(env, token, ip) {
-  if (!token) return false;
-  const body = new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token, remoteip: ip });
-  const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body });
-  const data = await r.json().catch(() => ({}));
-  return data.success === true;
-}
-
 function requestCode() {
   const year = new Date().getUTCFullYear();
   const rnd = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
@@ -96,10 +89,12 @@ export default {
           return json({ error: 'Serviço temporariamente indisponível.' }, 503, cors);
         }
         if (!(request.headers.get('content-type') || '').includes('application/json')) return json({ error: 'Content-Type inválido' }, 415, cors);
-        if (Number(request.headers.get('content-length') || 0) > 8192) return json({ error: 'Payload grande demais' }, 413, cors);
 
-        let body;
-        try { body = await request.json(); } catch { return json({ error: 'JSON inválido' }, 400, cors); }
+        const parsed = await readJsonBody(request, 8192);
+        if (parsed.error === 'PAYLOAD_TOO_LARGE') return json({ error: 'Payload grande demais' }, 413, cors);
+        if (parsed.error) return json({ error: 'JSON inválido' }, 400, cors);
+        const body = parsed.body;
+
         if (!(await verifyTurnstile(env, body?.turnstileToken, ip))) return json({ error: 'Verificação de segurança falhou.' }, 403, cors);
 
         const { row, error } = validateQuote(body);
@@ -121,7 +116,11 @@ export default {
         const m = pathname.match(/^\/api\/admin\/quotes\/([0-9a-f-]{36})\/(status|budget)$/i);
         if (m && request.method === 'PATCH') {
           const [, id, action] = m;
-          const body = await request.json().catch(() => null);
+          const parsed = await readJsonBody(request, 4096);
+          if (parsed.error === 'PAYLOAD_TOO_LARGE') return json({ error: 'Payload grande demais' }, 413, cors);
+          if (parsed.error) return json({ error: 'JSON inválido' }, 400, cors);
+          const body = parsed.body;
+
           if (action === 'status') {
             const { status, error } = validateStatus(body);
             if (error) return json({ error }, 400, cors);
@@ -140,8 +139,9 @@ export default {
 
       return json({ error: 'Not found' }, 404, cors);
     } catch (err) {
-      // Sem detalhes internos na resposta; o erro vai só para o log do Worker.
-      console.error('castro-api error', err instanceof Error ? err.message : 'unknown');
+      // Sem detalhes internos na resposta; registrar somente código técnico, sem dados do cliente.
+      const code = err instanceof Error && /^castro_\d{3}$/.test(err.message) ? err.message : 'unexpected_error';
+      console.error(JSON.stringify({ event: 'castro_api_error', code }));
       return json({ error: 'Erro interno. Tente novamente.' }, 500, cors);
     }
   },
