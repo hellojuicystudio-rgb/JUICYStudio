@@ -192,7 +192,7 @@ A ordem abaixo é a sequência de execução recomendada. Prioridade não signif
 
 23. [ ] Somente depois de o `JUICYStudio` estar consolidado, testado e aprovado, sincronizar as alterações selecionadas com `Juicy-Studio`, preservando a configuração Cloudflare existente.
 
-**Merge de código não significa deploy.** Nenhum item deste checklist autoriza publicação ou alteração de produção.
+**Merge de código não significa deploy.** O workflow `.github/workflows/frontend-cloudflare-pages.yml` aceita somente `workflow_dispatch`; push/merge em `main` não inicia publicação. A execução manual do workflow deve ocorrer somente após aprovação explícita para publicar. Nenhum item deste checklist, por si só, autoriza deploy ou alteração de produção.
 
 
 ## 12. Revisão CodeRabbit — correções e bloqueios
