@@ -83,6 +83,26 @@ create policy "Members can update their own display name" on public.profiles
 -- RLS policies restrict rows, not columns. Keep profile self-service writes
 -- limited to the one field named by the policy; service_role retains its own grants.
 revoke insert, update, delete on table public.profiles from public, anon, authenticated;
+
+-- Also remove any pre-existing column-level INSERT/UPDATE grants. A table-level
+-- REVOKE does not cancel column-level privileges that may have been granted earlier.
+do $block$
+declare
+  v_columns text;
+begin
+  select pg_catalog.string_agg(pg_catalog.format('%I', column_name), ', ')
+    into v_columns
+    from information_schema.columns
+   where table_schema = 'public' and table_name = 'profiles';
+  if v_columns is not null then
+    execute pg_catalog.format(
+      'revoke insert (%1$s), update (%1$s) on table public.profiles from public, anon, authenticated',
+      v_columns
+    );
+  end if;
+end;
+$block$;
+
 grant update (display_name) on table public.profiles to authenticated;
 
 -- Restrictive guards are intentional: permissive PostgreSQL policies are OR-combined.
