@@ -120,7 +120,8 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 - [x] Conferir por leitura as assinaturas, retornos e semântica de reserva/commit/liberação das três RPCs; [ ] confirmar os grants de execução antes de republicar.
 - [x] Na proposta v10, exigir prova de senha antes do commit, isolar o cliente de autenticação do cliente service-role e não apagar contas após o pin durável.
 - [x] Na proposta v10, adicionar registro durável `team_invite_registrations`, serializar pin/takeover com lock da linha do convite e bloquear login, refresh e `/api/auth/me` enquanto o convite não estiver confirmado.
-- [ ] Aplicar e testar a migration v10 em staging, incluindo corridas de pin/takeover, commit ambíguo, falha de perfil, senha incorreta e login/refresh pendente.
+- [x] Na migration proposta, reter `project_id`/`role` fora de `app_metadata` até o commit, exigir perfil ativo para leitura de `projects` e desativar perfis v9 pendentes; mudanças de RLS/dados ainda não aplicadas.
+- [ ] Aplicar e testar a migration v10 em staging, incluindo corridas de pin/takeover, commit ambíguo, falha de perfil, senha incorreta, login/refresh pendente e regressão das policies de leitura/edição.
 - [x] Atualizar README e checklist para refletir as RPCs realmente usadas e remover a dependência obsoleta de `consume_team_invite`.
 - [ ] Validar em staging que a reserva não pode ser tomada após o pin durável e que o takeover anterior ao pin falha fechado sem criar perfil ou liberar sessão.
 - [ ] Criar baseline versionada e verificável das migrations/RPCs do banco Juice, sem aplicar SQL em produção nesta etapa.
@@ -220,7 +221,9 @@ A proposta de correção está na branch `fix/otp-registration-finalization`; n�
 - [x] Adicionar verificação de convite confirmado em login, refresh e `/api/auth/me`.
 - [x] Propor tabela `team_invite_registrations` e RPC `pin_team_invite_registration` para fixar um convite a um único usuário.
 - [x] Alterar a proposta de reserva para bloquear takeover após pin, com lock da linha do convite; commit exige registro fixado e release não remove pin.
-- [ ] Testar SQL em banco descartável/staging e revisar compatibilidade com cadastros pendentes legados v9 antes de aplicar qualquer migration.
+- [ ] Testar SQL/RLS em banco descartável/staging e revisar compatibilidade com cadastros pendentes legados v9 antes de aplicar qualquer migration.
 - [ ] Executar testes de concorrência e testes ponta a ponta do fluxo v10.
 - [ ] Abrir PR e aguardar CI/CodeRabbit.
 - [ ] Não publicar Edge Function nem aplicar migration em produção sem aprovação explícita.
+
+- [ ] Confirmar no staging que perfis v9 pendentes ficam inativos e que `projects` não pode ser lido apenas com `project_id` presente no JWT; validar também usuários ativos e admins legítimos.
