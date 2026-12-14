@@ -93,6 +93,56 @@ async function inviteIsCommitted(db: ReturnType<typeof client>, metadata: Record
   return !error && Boolean(invite?.used_at && invite.consumed_by === metadata.invite_reservation_id);
 }
 
+async function authenticatePassword(email: string, password: string) {
+  // Isolated client: never replace the service-role identity used by privileged RPCs.
+  const authDb = client();
+  const { data, error } = await authDb.auth.signInWithPassword({ email, password });
+  if (error || !data.session || !data.user) {
+    throw Object.assign(new Error("INVALID_CREDENTIALS"), { status: 401 });
+  }
+  return { session: data.session, user: data.user };
+}
+
+async function ensureRegistrationProfile(
+  db: ReturnType<typeof client>,
+  user: { id: string; email?: string; user_metadata?: Record<string, unknown>; app_metadata?: Record<string, unknown> },
+) {
+  const metadata = user.app_metadata ?? {};
+  const { data: existing, error: readError } = await db.from("profiles")
+    .select("id").eq("id", user.id).maybeSingle();
+  if (readError) return false;
+  if (existing) return true;
+
+  const projectId = metadata.project_id;
+  const role = metadata.role;
+  const displayName = user.user_metadata?.display_name;
+  if (typeof projectId !== "string" || typeof role !== "string" ||
+      typeof displayName !== "string" || typeof user.email !== "string") return false;
+
+  const { error } = await db.rpc("create_profile_for_user", {
+    p_user_id: user.id,
+    p_project_id: projectId,
+    p_display_name: displayName,
+    p_email: user.email,
+    p_role: role,
+  });
+  if (!error) return true;
+
+  // The RPC may have committed even if its response was lost. Re-read before
+  // reporting a pending registration; never delete the Auth user on ambiguity.
+  const { data: after, error: afterError } = await db.from("profiles")
+    .select("id").eq("id", user.id).maybeSingle();
+  return !afterError && Boolean(after);
+}
+
+async function findPendingRegistration(db: ReturnType<typeof client>, email: string) {
+  const { data, error } = await db.from("team_invite_registrations")
+    .select("invite_id,reservation_id,user_id,email,state")
+    .eq("email", email).maybeSingle();
+  if (error) throw Object.assign(new Error("REGISTRATION_LOOKUP_FAILED"), { status: 500 });
+  return data;
+}
+
 async function getProfile(db: ReturnType<typeof client>, token: string) {
   const { data: authData, error: authError } = await db.auth.getUser(token);
   if (authError || !authData.user) throw Object.assign(new Error("UNAUTHORIZED"), { status: 401 });
@@ -124,22 +174,18 @@ async function resolveIdentifier(db: ReturnType<typeof client>, raw: unknown) {
   return data[0];
 }
 
-async function loginWithPassword(db: ReturnType<typeof client>, email: string, password: string, allowPendingRegistration = false) {
-  // Keep password proof isolated from the service-role client used for invite RPCs.
-  const authDb = client();
-  const { data, error } = await authDb.auth.signInWithPassword({ email, password });
-  if (error || !data.session || !data.user) throw Object.assign(new Error("INVALID_CREDENTIALS"), { status: 401 });
-  const committed = await inviteIsCommitted(db, data.user.app_metadata ?? {});
-  if (!committed && !allowPendingRegistration) {
+async function loginWithPassword(db: ReturnType<typeof client>, email: string, password: string) {
+  const auth = await authenticatePassword(email, password);
+  if (!await inviteIsCommitted(db, auth.user.app_metadata ?? {})) {
     throw Object.assign(new Error("REGISTRATION_PENDING"), { status: 403 });
   }
-  const { data: profile, error: profileError } = await db.from("profiles")
+  const { data: profile, error } = await db.from("profiles")
     .select("display_name,role,project_id,user_code,email")
-    .eq("id", data.user.id).eq("active", true).maybeSingle();
-  if (profileError || !profile) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { status: 403 });
+    .eq("id", auth.user.id).eq("active", true).maybeSingle();
+  if (error || !profile) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { status: 403 });
   return {
-    session: data.session,
-    user: { id: data.user.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
+    session: auth.session,
+    user: { id: auth.user.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
   };
 }
 
@@ -239,38 +285,54 @@ Deno.serve(async (req: Request) => {
       if (!validName(displayName)) return json({ error: "INVALID_NAME" }, 400);
       if (!validPassword(password)) return json({ error: "PASSWORD_TOO_WEAK" }, 400);
 
-      // Se uma tentativa anterior chegou a criar usuário/perfil, reconcilia o commit
-      // usando metadados de servidor gravados na criação. Nunca trata um usuário comum
-      // como cadastro pendente nem permite que o cliente forneça esses identificadores.
-      const { data: existing, error: existingError } = await db.from("profiles")
-        .select("id,project_id,role").eq("email", email).maybeSingle();
-      if (existingError) return json({ error: "EMAIL_CHECK_FAILED" }, 500);
-      if (existing) {
-        const { data: authRecord, error: authRecordError } = await db.auth.admin.getUserById(existing.id);
-        const metadata = authRecord?.user?.app_metadata ?? {};
-        const isPendingRegistration =
+      // Recover by the durable server-side registration record, not by trusting
+      // an email lookup alone. The record pins one Auth user to one invite.
+      let pending;
+      try {
+        pending = await findPendingRegistration(db, email);
+      } catch {
+        return json({ error: "REGISTRATION_LOOKUP_FAILED" }, 500);
+      }
+      if (pending) {
+        const { data: authRecord, error: authRecordError } = await db.auth.admin.getUserById(pending.user_id);
+        const user = authRecord?.user;
+        const metadata = user?.app_metadata ?? {};
+        const validPending =
           !authRecordError &&
-          authRecord?.user?.email?.toLowerCase() === email &&
+          user?.email?.toLowerCase() === email &&
+          pending.email === email &&
           metadata.registration_flow === "juicy-auth-otp-v9" &&
-          typeof metadata.invite_id === "string" &&
-          typeof metadata.invite_reservation_id === "string" &&
-          metadata.project_id === existing.project_id &&
-          metadata.role === existing.role;
+          metadata.invite_id === pending.invite_id &&
+          metadata.invite_reservation_id === pending.reservation_id &&
+          metadata.project_id &&
+          metadata.role;
+        if (!validPending) return json({ error: "REGISTRATION_PENDING" }, 503);
 
-        if (!isPendingRegistration) return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
-
-        // Prove account ownership before mutating the invitation. Password auth
-        // runs on an isolated client, leaving the service-role client privileged.
-        let pendingSession: Awaited<ReturnType<typeof loginWithPassword>>;
+        let auth;
         try {
-          pendingSession = await loginWithPassword(db, email, password, true);
+          auth = await authenticatePassword(email, password);
         } catch {
           return json({ error: "INVALID_CREDENTIALS" }, 401);
         }
-        const recovered = await commitInvite(db, metadata.invite_id, metadata.invite_reservation_id);
-        if (!recovered) return json({ error: "REGISTRATION_PENDING" }, 503);
-        return json(pendingSession, 200);
+        const committed = await commitInvite(db, pending.invite_id, pending.reservation_id);
+        if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
+        if (!await ensureRegistrationProfile(db, user)) {
+          return json({ error: "REGISTRATION_PENDING" }, 503);
+        }
+        const { data: profile, error: profileError } = await db.from("profiles")
+          .select("display_name,role,project_id,user_code,email")
+          .eq("id", user.id).eq("active", true).maybeSingle();
+        if (profileError || !profile) return json({ error: "REGISTRATION_PENDING" }, 503);
+        return json({
+          session: auth.session,
+          user: { id: user.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
+        }, 200);
       }
+
+      const { data: existing, error: existingError } = await db.from("profiles")
+        .select("id").eq("email", email).maybeSingle();
+      if (existingError) return json({ error: "EMAIL_CHECK_FAILED" }, 500);
+      if (existing) return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
 
       // Cada tentativa recebe um identificador próprio. A reserva é atômica no Postgres.
       const reservationId = crypto.randomUUID();
@@ -299,15 +361,13 @@ Deno.serve(async (req: Request) => {
         app_metadata: {
           project_id: invite.project_id,
           role: invite.role,
-          registration_flow: "juicy-auth-otp-v9",
+          registration_flow: "juicy-auth-otp-v10",
           invite_id: invite.invite_id,
           invite_reservation_id: reservationId,
         },
         user_metadata: { display_name: displayName },
       });
       if (createError || !created.user) {
-        // Só libera em erro determinístico de duplicidade. Falhas ambíguas mantêm
-        // a reserva até o lease expirar, evitando duas contas para o mesmo convite.
         if (createError?.message?.toLowerCase().includes("already")) {
           await releaseInvite(db, invite.invite_id, reservationId);
           return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
@@ -315,36 +375,43 @@ Deno.serve(async (req: Request) => {
         return json({ error: "ACCOUNT_CREATION_FAILED" }, 409);
       }
 
-      const { error: profileError } = await db.rpc("create_profile_for_user", {
+      // Pin the invite to this Auth user before creating a profile. The database
+      // refuses a second reservation once this durable registration exists.
+      const { data: pinned, error: pinError } = await db.rpc("pin_team_invite_registration", {
+        p_invite_id: invite.invite_id,
+        p_reservation_id: reservationId,
         p_user_id: created.user.id,
-        p_project_id: invite.project_id,
-        p_display_name: displayName,
         p_email: email,
-        p_role: invite.role,
       });
-      if (profileError) {
-        // The profile RPC may have committed even if its response failed. Do not
-        // delete the Auth account or release its invite during an ambiguous result.
-        console.error("PROFILE_CREATION_PENDING", created.user.id);
-        return json({ error: "REGISTRATION_PENDING" }, 503);
+      if (pinError || pinned !== true) {
+        // No durable pin means this account cannot finalize the invitation.
+        // It has no profile or session yet, so it is safe to remove.
+        await db.auth.admin.deleteUser(created.user.id);
+        await releaseInvite(db, invite.invite_id, reservationId);
+        return json({ error: "OTP_RESERVATION_LOST" }, 409);
       }
 
-      // Verify the password on an isolated client, but never expose the session
-      // until the invitation commit has been confirmed.
-      let loginResult: Awaited<ReturnType<typeof loginWithPassword>>;
+      let auth;
       try {
-        loginResult = await loginWithPassword(db, email, password, true);
+        auth = await authenticatePassword(email, password);
       } catch {
         return json({ error: "INVALID_CREDENTIALS" }, 401);
       }
 
-      // Consome o convite apenas depois de usuário, perfil e sessão estarem prontos.
-      // Se a resposta do Postgres for ambígua, preserva a conta e a reserva para
-      // reconciliação segura numa nova tentativa com o mesmo e-mail/OTP.
       const committed = await commitInvite(db, invite.invite_id, reservationId);
       if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
+      if (!await ensureRegistrationProfile(db, created.user)) {
+        return json({ error: "REGISTRATION_PENDING" }, 503);
+      }
+      const { data: profile, error: profileError } = await db.from("profiles")
+        .select("display_name,role,project_id,user_code,email")
+        .eq("id", created.user.id).eq("active", true).maybeSingle();
+      if (profileError || !profile) return json({ error: "REGISTRATION_PENDING" }, 503);
 
-      return json(loginResult, 201);
+      return json({
+        session: auth.session,
+        user: { id: created.user.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
+      }, 201);
     }
 
     if (req.method === "POST" && path.endsWith("/api/invites/generate")) {
@@ -377,8 +444,15 @@ Deno.serve(async (req: Request) => {
     if (req.method === "POST" && path.endsWith("/api/auth/refresh")) {
       const body = await readBody(req);
       if (typeof body.refreshToken !== "string") return json({ error: "INVALID_REFRESH_TOKEN" }, 400);
-      const { data, error } = await db.auth.refreshSession({ refresh_token: body.refreshToken });
-      if (error || !data.session) return json({ error: "INVALID_REFRESH_TOKEN" }, 401);
+      const authDb = client();
+      const { data, error } = await authDb.auth.refreshSession({ refresh_token: body.refreshToken });
+      if (error || !data.session || !data.user) return json({ error: "INVALID_REFRESH_TOKEN" }, 401);
+      if (!await inviteIsCommitted(db, data.user.app_metadata ?? {})) {
+        return json({ error: "REGISTRATION_PENDING" }, 403);
+      }
+      const { data: profile, error: profileError } = await db.from("profiles")
+        .select("id").eq("id", data.user.id).eq("active", true).maybeSingle();
+      if (profileError || !profile) return json({ error: "PROFILE_NOT_FOUND" }, 403);
       return json({ session: data.session });
     }
 
