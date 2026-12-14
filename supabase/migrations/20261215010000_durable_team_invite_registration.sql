@@ -1,4 +1,4 @@
--- Durable OTP registration pinning.
+-- Durable OTP registration pinning and pending-account isolation.
 -- Validate in a disposable/staging Supabase project before any production use.
 -- This migration has not been applied to any remote database.
 
@@ -7,6 +7,9 @@ create table if not exists public.team_invite_registrations (
   reservation_id uuid not null unique,
   user_id uuid not null unique references auth.users(id) on delete cascade,
   email text not null unique,
+  project_id uuid not null references public.projects(id),
+  role text not null check (role in ('developer','administrador','parceiro','membro')),
+  display_name text not null,
   state text not null default 'pending' check (state in ('pending', 'committed')),
   created_at timestamptz not null default pg_catalog.now(),
   updated_at timestamptz not null default pg_catalog.now()
@@ -16,34 +19,72 @@ alter table public.team_invite_registrations enable row level security;
 revoke all on table public.team_invite_registrations from public, anon, authenticated;
 grant select, insert, update, delete on table public.team_invite_registrations to service_role;
 
+-- Legacy v9 placed project_id in app_metadata and created an active profile
+-- before consuming the invite. Deactivate any v9 profile whose invite is not
+-- already consumed by its own reservation; this closes the direct-RLS window.
+update public.profiles p
+   set active = false
+  from auth.users u
+ where p.id = u.id
+   and u.raw_app_meta_data ->> 'registration_flow' = 'juicy-auth-otp-v9'
+   and not exists (
+     select 1 from public.team_invites i
+      where i.id::text = u.raw_app_meta_data ->> 'invite_id'
+        and i.used_at is not null
+        and i.consumed_by::text = u.raw_app_meta_data ->> 'invite_reservation_id'
+   );
+
+-- Project reads require an active profile, not just a caller-supplied JWT project claim.
+drop policy if exists "Project members can read their project" on public.projects;
+create policy "Project members can read their project" on public.projects
+  for select to authenticated
+  using (active = true
+    and id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
+    and exists (select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.project_id = projects.id and p.active = true));
+
+-- A pending/inactive profile cannot be edited through the authenticated API.
+drop policy if exists "Members can update their own display name" on public.profiles;
+create policy "Members can update their own display name" on public.profiles
+  for update to authenticated
+  using (id = (select auth.uid()) and active = true
+    and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid)
+  with check (id = (select auth.uid()) and active = true
+    and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid);
+
 create or replace function public.pin_team_invite_registration(
-  p_invite_id uuid, p_reservation_id uuid, p_user_id uuid, p_email text
+  p_invite_id uuid, p_reservation_id uuid, p_user_id uuid, p_email text,
+  p_project_id uuid, p_role text, p_display_name text
 ) returns boolean
 language plpgsql security definer set search_path = ''
 as $function$
 begin
   if p_invite_id is null or p_reservation_id is null or p_user_id is null
-     or p_email is null or pg_catalog.length(pg_catalog.trim(p_email)) = 0 then
+     or p_email is null or pg_catalog.length(pg_catalog.trim(p_email)) = 0
+     or p_project_id is null or p_role not in ('developer','administrador','parceiro','membro')
+     or p_display_name is null or pg_catalog.length(pg_catalog.trim(p_display_name)) < 2 then
     return false;
   end if;
 
   -- Lock the same invite row as reserve_team_invite to serialize pin vs takeover.
   perform 1 from public.team_invites i
-   where i.id = p_invite_id
+   where i.id = p_invite_id and i.project_id = p_project_id and i.role = p_role
      and ((i.reservation_id = p_reservation_id and i.used_at is null)
        or (i.used_at is not null and i.consumed_by = p_reservation_id))
+     and exists (select 1 from public.projects p where p.id = p_project_id and p.active = true)
    for update;
   if not found then return false; end if;
 
-  insert into public.team_invite_registrations(invite_id, reservation_id, user_id, email)
-  values (p_invite_id, p_reservation_id, p_user_id, pg_catalog.lower(pg_catalog.trim(p_email)))
+  insert into public.team_invite_registrations(invite_id, reservation_id, user_id, email, project_id, role, display_name)
+  values (p_invite_id, p_reservation_id, p_user_id, pg_catalog.lower(pg_catalog.trim(p_email)),
+          p_project_id, p_role, pg_catalog.trim(p_display_name))
   on conflict (invite_id) do nothing;
 
-  return exists (
-    select 1 from public.team_invite_registrations r
-     where r.invite_id = p_invite_id and r.reservation_id = p_reservation_id
-       and r.user_id = p_user_id and r.email = pg_catalog.lower(pg_catalog.trim(p_email))
-  );
+  return exists (select 1 from public.team_invite_registrations r
+    where r.invite_id = p_invite_id and r.reservation_id = p_reservation_id
+      and r.user_id = p_user_id and r.email = pg_catalog.lower(pg_catalog.trim(p_email))
+      and r.project_id = p_project_id and r.role = p_role
+      and r.display_name = pg_catalog.trim(p_display_name));
 end;
 $function$;
 
@@ -54,27 +95,15 @@ language plpgsql security definer set search_path = ''
 as $function$
 declare v_invite public.team_invites%rowtype;
 begin
-  if p_reservation_id is null or p_code_hash is null or pg_catalog.length(p_code_hash) <> 64 then
-    return;
-  end if;
-
-  -- Lock first, then inspect the durable pin in a subsequent statement snapshot.
+  if p_reservation_id is null or p_code_hash is null or pg_catalog.length(p_code_hash) <> 64 then return; end if;
   select i.* into v_invite from public.team_invites i
-   where i.code_hash = p_code_hash
-   order by i.created_at desc
-   limit 1
-   for update;
+   where i.code_hash = p_code_hash order by i.created_at desc limit 1 for update;
   if not found then return; end if;
   if v_invite.used_at is not null or v_invite.expires_at <= pg_catalog.now()
      or exists (select 1 from public.team_invite_registrations r where r.invite_id = v_invite.id)
-     or not (v_invite.reservation_id = p_reservation_id
-       or v_invite.reservation_id is null
-       or v_invite.reserved_at < pg_catalog.now() - interval '2 minutes') then
-    return;
-  end if;
-
-  update public.team_invites i
-     set reservation_id = p_reservation_id, reserved_at = pg_catalog.now()
+     or not (v_invite.reservation_id = p_reservation_id or v_invite.reservation_id is null
+       or v_invite.reserved_at < pg_catalog.now() - interval '2 minutes') then return; end if;
+  update public.team_invites i set reservation_id = p_reservation_id, reserved_at = pg_catalog.now()
    where i.id = v_invite.id;
   invite_id := v_invite.id; project_id := v_invite.project_id; role := v_invite.role;
   return next;
@@ -89,7 +118,6 @@ as $function$
 declare v_rows integer;
 begin
   if p_invite_id is null or p_reservation_id is null then return false; end if;
-
   if exists (select 1 from public.team_invites i where i.id = p_invite_id
        and i.used_at is not null and i.consumed_by = p_reservation_id)
      and exists (select 1 from public.team_invite_registrations r
@@ -98,10 +126,8 @@ begin
      where invite_id = p_invite_id and reservation_id = p_reservation_id;
     return true;
   end if;
-
   update public.team_invites i
-     set used_at = pg_catalog.now(), consumed_by = p_reservation_id,
-         reservation_id = null, reserved_at = null
+     set used_at = pg_catalog.now(), consumed_by = p_reservation_id, reservation_id = null, reserved_at = null
    where i.id = p_invite_id and i.reservation_id = p_reservation_id and i.used_at is null
      and exists (select 1 from public.team_invite_registrations r
        where r.invite_id = i.id and r.reservation_id = p_reservation_id);
@@ -129,15 +155,15 @@ begin
 end;
 $function$;
 
-revoke all on function public.pin_team_invite_registration(uuid, uuid, uuid, text) from public, anon, authenticated;
+revoke all on function public.pin_team_invite_registration(uuid, uuid, uuid, text, uuid, text, text) from public, anon, authenticated;
 revoke all on function public.reserve_team_invite(text, uuid) from public, anon, authenticated;
 revoke all on function public.commit_team_invite(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.release_team_invite(uuid, uuid) from public, anon, authenticated;
-grant execute on function public.pin_team_invite_registration(uuid, uuid, uuid, text) to service_role;
+grant execute on function public.pin_team_invite_registration(uuid, uuid, uuid, text, uuid, text, text) to service_role;
 grant execute on function public.reserve_team_invite(text, uuid) to service_role;
 grant execute on function public.commit_team_invite(uuid, uuid) to service_role;
 grant execute on function public.release_team_invite(uuid, uuid) to service_role;
 
--- Before applying: inventory v9 registrations in auth.users. The v10 handler can
--- safely pin a legacy account only while its reservation is still current or was
--- already consumed by that same reservation. Stale/reassigned cases require review.
+-- This migration changes RLS and deactivates pending v9 profiles. Review and test
+-- these data/policy effects in staging; production application requires explicit approval.
+-- Legacy v9 accounts whose reservation was already reassigned need manual reconciliation.
