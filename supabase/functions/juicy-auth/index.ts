@@ -140,13 +140,9 @@ async function ensureRegistrationProfile(
   if (existing) {
     if (existing.project_id !== projectId || existing.role !== role ||
         existing.email?.toLowerCase() !== user.email.toLowerCase()) return false;
-    if (existing.active) return true;
-    const { error: activateError } = await db.from("profiles")
-      .update({ active: true }).eq("id", user.id).eq("active", false);
-    if (activateError) return false;
-    const { data: activated, error: verifyError } = await db.from("profiles")
-      .select("active").eq("id", user.id).maybeSingle();
-    return !verifyError && activated?.active === true;
+    // Registration recovery may finish provisioning, but must never override
+    // an operator's later deactivation of an already provisioned member.
+    return existing.active === true;
   }
 
   const { error } = await db.rpc("create_profile_for_user", {
@@ -317,7 +313,10 @@ Deno.serve(async (req: Request) => {
         return json(await loginWithPassword(db, profile.email, password));
       } catch (error) {
         const status = Number((error as { status?: number }).status) || 401;
-        return json({ error: status === 403 ? "REGISTRATION_PENDING" : status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status);
+        const code = (error as { message?: string }).message === "PROFILE_NOT_FOUND"
+          ? "PROFILE_NOT_FOUND"
+          : status === 403 ? "REGISTRATION_PENDING" : status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS";
+        return json({ error: code }, status);
       }
     }
 
@@ -364,6 +363,7 @@ Deno.serve(async (req: Request) => {
           const status = Number((error as { status?: number }).status) || 401;
           return json({ error: status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status);
         }
+        if (auth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
         const committed = await commitInvite(db, pending.invite_id, pending.reservation_id);
         if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
         const finalUser = await activateRegistrationUser(db, user, pending);
@@ -374,6 +374,9 @@ Deno.serve(async (req: Request) => {
         } catch {
           return json({ error: "REGISTRATION_PENDING" }, 503);
         }
+        if (finalAuth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
+        if (finalAuth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
+        if (finalAuth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
         const { data: profile, error: profileError } = await db.from("profiles")
           .select("display_name,role,project_id,user_code,email")
           .eq("id", user.id).eq("active", true).maybeSingle();
@@ -451,12 +454,19 @@ Deno.serve(async (req: Request) => {
             }
             // The definitive false result plus a successful empty pin read proves
             // this account never acquired the invite. It has no profile or claims.
+            const { data: mayDelete, error: cleanupGateError } = await db.rpc("may_delete_unpinned_otp_user", {
+              p_invite_id: orphan.invite_id,
+              p_reservation_id: orphan.reservation_id,
+              p_user_id: user.id,
+            });
+            if (cleanupGateError || mayDelete !== true) return json({ error: "REGISTRATION_PENDING" }, 503);
             const { error: deleteError } = await db.auth.admin.deleteUser(user.id);
             if (deleteError) return json({ error: "REGISTRATION_PENDING" }, 503);
             return json({ error: "OTP_INVALID_OR_EXPIRED" }, 400);
           }
         }
 
+        if (auth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
         const committed = await commitInvite(db, orphan.invite_id, orphan.reservation_id);
         if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
         const finalUser = await activateRegistrationUser(db, user, {
@@ -614,6 +624,12 @@ Deno.serve(async (req: Request) => {
       if (!pinConfirmed) {
         // Only an explicit false plus a successful read can prove no pin exists.
         // This account has no profile or session yet, so cleanup is then safe.
+        const { data: mayDelete, error: cleanupGateError } = await db.rpc("may_delete_unpinned_otp_user", {
+          p_invite_id: invite.invite_id,
+          p_reservation_id: reservationId,
+          p_user_id: created.user.id,
+        });
+        if (cleanupGateError || mayDelete !== true) return json({ error: "REGISTRATION_PENDING" }, 503);
         await db.auth.admin.deleteUser(created.user.id);
         await releaseInvite(db, invite.invite_id, reservationId);
         return json({ error: "OTP_RESERVATION_LOST" }, 409);
@@ -627,6 +643,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status);
       }
 
+      if (auth.user.id !== created.user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
       const committed = await commitInvite(db, invite.invite_id, reservationId);
       if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
       const finalUser = await activateRegistrationUser(db, created.user, {
@@ -639,6 +656,7 @@ Deno.serve(async (req: Request) => {
       } catch {
         return json({ error: "REGISTRATION_PENDING" }, 503);
       }
+      if (finalAuth.user.id !== created.user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
       const { data: profile, error: profileError } = await db.from("profiles")
         .select("display_name,role,project_id,user_code,email")
         .eq("id", created.user.id).eq("active", true).maybeSingle();
