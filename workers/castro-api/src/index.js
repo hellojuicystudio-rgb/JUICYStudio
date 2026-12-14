@@ -115,7 +115,8 @@ export default {
 
         const m = pathname.match(/^\/api\/admin\/quotes\/([0-9a-f-]{36})\/(status|budget)$/i);
         if (m && request.method === 'PATCH') {
-          const [, id, action] = m;
+          const [, id, rawAction] = m;
+          const action = rawAction.toLowerCase();
           const parsed = await readJsonBody(request, 4096);
           if (parsed.error === 'PAYLOAD_TOO_LARGE') return json({ error: 'Payload grande demais' }, 413, cors);
           if (parsed.error) return json({ error: 'JSON inválido' }, 400, cors);
@@ -124,13 +125,15 @@ export default {
           if (action === 'status') {
             const { status, error } = validateStatus(body);
             if (error) return json({ error }, 400, cors);
-            await castro(env, 'PATCH', `castro_quote_requests?id=eq.${id}`, { status, updated_at: new Date().toISOString() }, 'return=minimal');
+            const updated = await castro(env, 'PATCH', `castro_quote_requests?id=eq.${id}`, { status, updated_at: new Date().toISOString() });
+            if (!Array.isArray(updated) || updated.length === 0) return json({ error: 'Pedido não encontrado' }, 404, cors);
             await audit(env, actor, 'quote.status', 'quote_request', id, { status });
             return json({ success: true }, 200, cors);
           }
           const { value, observations, error } = validateBudget(body);
           if (error) return json({ error }, 400, cors);
-          await castro(env, 'PATCH', `castro_quote_requests?id=eq.${id}`, { quoted_value: value, observations, updated_at: new Date().toISOString() }, 'return=minimal');
+          const updated = await castro(env, 'PATCH', `castro_quote_requests?id=eq.${id}`, { quoted_value: value, observations, updated_at: new Date().toISOString() });
+          if (!Array.isArray(updated) || updated.length === 0) return json({ error: 'Pedido não encontrado' }, 404, cors);
           await audit(env, actor, 'quote.budget', 'quote_request', id, { has_value: value !== null });
           return json({ success: true }, 200, cors);
         }
