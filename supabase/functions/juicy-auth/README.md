@@ -37,7 +37,7 @@ O código atual mantém Access-Control-Allow-Origin: *. Isso está documentado c
 
 ## Migration v10 — pré-requisitos e implantação
 
-A migration cria `public.team_invite_registrations`, habilita RLS sem conceder acesso a `anon` ou `authenticated`, e restringe as RPCs a `service_role`. Ela também atualiza a policy de leitura de `projects` para exigir perfil ativo, a policy de atualização do próprio perfil e desativa perfis v9 cujo convite ainda não foi consumido. Ela redefine as três RPCs de convite para:
+A migration cria `public.team_invite_registrations`, habilita RLS sem conceder acesso a `anon` ou `authenticated`, e restringe as RPCs a `service_role`. Ela também atualiza as policies conhecidas de leitura de `projects`/`profiles` e atualização do próprio perfil, e adiciona policies restritivas de guarda. Essas guards são importantes porque policies permissivas do PostgreSQL são combinadas por OR: sem a camada restritiva, outra policy permissiva poderia continuar concedendo acesso. A migration não desativa nem altera automaticamente os registros de perfil v9; ela condiciona o acesso autenticado às tabelas protegidas ao convite consumido. Ela redefine as três RPCs de convite para:
 - serializar `pin_team_invite_registration` e `reserve_team_invite` com lock da linha de `team_invites`;
 - impedir que uma reserva expirada seja tomada depois que um usuário foi fixado ao convite;
 - permitir commit idempotente somente para o registro fixado;
