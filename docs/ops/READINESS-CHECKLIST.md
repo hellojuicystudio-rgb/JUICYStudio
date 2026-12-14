@@ -124,6 +124,8 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 - [x] Aplicar limite de 16 KiB ao corpo por leitura em streaming, inclusive quando a requisição não envia `Content-Length`.
 - [x] Criar recuperação para conta Auth v10 criada antes de uma resposta ambígua, mas ainda sem registro durável; a busca por e-mail é uma RPC interna concedida somente a `service_role`.
 - [x] Revalidar no pin o e-mail e os metadados de origem em `auth.users`, o projeto ativo e a validade do convite não consumido.
+- [x] Limitar grants de escrita em `profiles`: `anon` e `authenticated` não podem inserir/excluir/alterar a tabela inteira; `authenticated` recebe somente `UPDATE(display_name)`.
+- [ ] Em staging, confirmar `information_schema.column_privileges` e provar que usuário autenticado não consegue alterar `role`, `email`, `project_id` ou `active`, mas consegue alterar apenas `display_name`.
 - [ ] Testar em staging a recuperação da conta órfã, a corrida entre retry e takeover e o caminho de limpeza após pin definitivamente recusado.
 - [x] Na migration proposta, reter `project_id`/`role` fora de `app_metadata` até o commit, exigir perfil ativo para leitura de `projects` e adicionar helper `jwt_invite_is_committed()` e exigir convite consumido nas policies de leitura de `projects`/`profiles` e atualização do próprio perfil; mudanças de RLS ainda não aplicadas.
 - [ ] Aplicar e testar a migration v10 em staging, incluindo corridas de pin/takeover, commit ambíguo, falha de perfil, senha incorreta, login/refresh pendente e regressão das policies de leitura/edição.
