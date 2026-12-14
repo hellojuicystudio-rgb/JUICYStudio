@@ -11,10 +11,12 @@ const isDate = (value) => {
 };
 
 export function validateQuote(body) {
-  if (!body || typeof body !== 'object') return { error: 'Pedido inválido' };
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Pedido inválido' };
   const name = text(body.name, 160);
   const phone = text(body.phone, 32);
   const digits = phone.replace(/\D/g, '');
+  if (typeof body.guestCount !== 'number' && typeof body.guestCount !== 'string') return { error: 'Número de convidados inválido' };
+  if (typeof body.guestCount === 'string' && body.guestCount.trim() === '') return { error: 'Número de convidados inválido' };
   const guests = Number(body.guestCount);
   const eventType = text(body.eventType, 120);
   const neighborhood = text(body.cityNeighborhood, 180);
@@ -34,6 +36,7 @@ export function validateQuote(body) {
   const email = rawEmail || null;
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: 'E-mail inválido' };
 
+  if (body.estimatedValue != null && body.estimatedValue !== '' && typeof body.estimatedValue !== 'number' && typeof body.estimatedValue !== 'string') return { error: 'Estimativa inválida' };
   const estimate = body.estimatedValue == null || body.estimatedValue === '' ? null : Number(body.estimatedValue);
   if (estimate !== null && (!Number.isFinite(estimate) || estimate < 0)) return { error: 'Estimativa inválida' };
 
@@ -64,7 +67,10 @@ export function validateQuote(body) {
 }
 
 export function validateBudget(body) {
-  const value = body?.quotedValue == null || body.quotedValue === '' ? null : Number(body.quotedValue);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Orçamento inválido' };
+  if (body.quotedValue != null && body.quotedValue !== '' && typeof body.quotedValue !== 'number' && typeof body.quotedValue !== 'string') return { error: 'Valor inválido' };
+  if (body.observations != null && typeof body.observations !== 'string') return { error: 'Observações inválidas' };
+  const value = body.quotedValue == null || body.quotedValue === '' ? null : Number(body.quotedValue);
   if (value !== null && (!Number.isFinite(value) || value < 0 || value > 1000000)) return { error: 'Valor inválido' };
   return { value, observations: text(body?.observations, 2000) || null };
 }
