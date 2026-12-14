@@ -1,0 +1,15 @@
+name = "castro-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Só variáveis públicas aqui. Segredos via `wrangler secret put`, nunca neste arquivo.
+[vars]
+JUICY_AUTH_URL = "https://vjfluclagdpxhstiteyr.supabase.co/functions/v1/juicy-auth"
+CASTRO_SUPABASE_URL = "https://lwdjkyjnuciggnczfxac.supabase.co"
+ALLOWED_ORIGIN = "https://castro-bbq.vercel.app"
+
+# Rate limit por IP (binding nativo da Cloudflare)
+[[ratelimits]]
+name = "QUOTE_RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }

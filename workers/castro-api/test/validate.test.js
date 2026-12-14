@@ -1,0 +1,40 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { validateQuote, validateStatus, validateBudget } from '../src/validate.js';
+
+const ok = {
+  name: 'Cliente Teste', phone: '(00) 00000-0000', eventType: 'Churrasco', guestCount: 30,
+  cityNeighborhood: 'Goiânia', email: 'usuario-teste@example.com',
+};
+
+test('pedido válido gera linha com status nova e sem orçamento', () => {
+  const r = validateQuote(ok);
+  assert.equal(r.error, undefined);
+  assert.equal(r.row.status, 'nova');
+  assert.equal(r.row.quoted_value, null);
+  assert.equal(r.row.observations, null);
+  assert.equal(r.row.customer_phone_digits, '00000000000');
+});
+
+test('cliente não consegue forçar orçamento ou status no pedido público', () => {
+  const r = validateQuote({ ...ok, status: 'confirmada', quotedValue: 999, observations: 'x' });
+  assert.equal(r.row.status, 'nova');
+  assert.equal(r.row.quoted_value, null);
+  assert.equal(r.row.observations, null);
+});
+
+test('rejeita convidados fora da faixa e telefone curto', () => {
+  assert.ok(validateQuote({ ...ok, guestCount: 0 }).error);
+  assert.ok(validateQuote({ ...ok, guestCount: 5001 }).error);
+  assert.ok(validateQuote({ ...ok, phone: '123' }).error);
+});
+
+test('status administrativo só aceita valores conhecidos', () => {
+  assert.equal(validateStatus({ status: 'nova' }).error, 'Status inválido');
+  assert.equal(validateStatus({ status: 'confirmada' }).status, 'confirmada');
+});
+
+test('orçamento aceita vazio e rejeita negativo', () => {
+  assert.equal(validateBudget({ quotedValue: '' }).value, null);
+  assert.ok(validateBudget({ quotedValue: -1 }).error);
+});

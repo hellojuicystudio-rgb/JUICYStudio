@@ -2,6 +2,32 @@ const PRODUCTION_ORIGIN = "https://castro-bbq.vercel.app";
 const PREVIEW_ORIGIN = /^https:\/\/castro-[a-z0-9-]+-jheffy\.vercel\.app$/;
 const allowedOrigin = (origin) => origin === PRODUCTION_ORIGIN || PREVIEW_ORIGIN.test(origin);
 const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", ...extra } });
+const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const TURNSTILE_HOSTNAME = "castro-bbq.vercel.app";
+
+// Valida o token do Turnstile no servidor. Falha fechada: sem segredo ou sem resposta, a requisição é recusada.
+async function verifyTurnstile(token, clientIp, env) {
+  if (typeof token !== "string" || token.length < 1 || token.length > 2048) return { ok: false, status: 400, error: "Verificação anti-bot obrigatória" };
+  if (!env.TURNSTILE_SECRET) { console.error("Turnstile secret missing"); return { ok: false, status: 503, error: "Serviço temporariamente indisponível." }; }
+  const form = new FormData();
+  form.append("secret", env.TURNSTILE_SECRET);
+  form.append("response", token);
+  if (clientIp !== "unknown") form.append("remoteip", clientIp);
+  let result;
+  try {
+    const r = await fetch(TURNSTILE_VERIFY_URL, { method: "POST", body: form });
+    result = await r.json();
+  } catch {
+    console.error("Turnstile siteverify unavailable");
+    return { ok: false, status: 503, error: "Serviço temporariamente indisponível." };
+  }
+  if (!result || result.success !== true) return { ok: false, status: 403, error: "Verificação anti-bot falhou. Recarregue a página e tente novamente." };
+  const host = typeof result.hostname === "string" ? result.hostname : "";
+  const extra = (env.TURNSTILE_EXTRA_HOSTNAMES || "").split(",").map((h) => h.trim()).filter(Boolean);
+  if (host !== TURNSTILE_HOSTNAME && !extra.includes(host)) return { ok: false, status: 403, error: "Verificação anti-bot falhou. Recarregue a página e tente novamente." };
+  return { ok: true };
+}
+
 export default {
  async fetch(request, env) {
   const origin = request.headers.get("Origin") || "";
@@ -31,6 +57,8 @@ export default {
   const customerEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   if (customerName.length < 2 || customerName.length > 100) return json({ error: "Nome inválido" }, 400, cors);
   if (customerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(customerEmail)) return json({ error: "E-mail inválido" }, 400, cors);
+  const turnstile = await verifyTurnstile(body?.turnstileToken, clientIp, env);
+  if (!turnstile.ok) return json({ error: turnstile.error }, turnstile.status, cors);
   if (!env.FROM_EMAIL) return json({ error: "Email sending is not configured yet", code: "SENDER_NOT_CONFIGURED", message: "O remetente de e-mail ainda não foi configurado." }, 503, cors);
   try {
    const result = await env.EMAIL.send({ from: { email: env.FROM_EMAIL, name: "Castro BBQ" }, to: customerEmail, subject: "Recebemos sua solicitação de orçamento | Castro BBQ", text: "Olá, " + customerName + "!\n\nRecebemos sua solicitação de orçamento e agradecemos pelo interesse no Castro BBQ.\n\nNossa equipe está analisando as informações enviadas e em breve entrará em contato para dar continuidade ao atendimento.\n\nEsta mensagem confirma apenas o recebimento da solicitação; não representa a aprovação do orçamento nem a confirmação da contratação.\n\nAtenciosamente,\nEquipe Castro BBQ" });
