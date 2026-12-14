@@ -2,7 +2,7 @@
 
 Gateway entre o site da Castro BBQ, o painel de gestão da JUICYStudio e o banco do projeto Supabase Castro BBQ Core. É o único componente desta arquitetura com acesso à service_role da Castro, sempre em secret.
 
-Status: **não publicado**. Código e testes unitários prontos; integração com o formulário público e deploy continuam pendentes.
+Status: **não publicado**. Testes unitários em atualização; integração com o formulário público e deploy continuam pendentes. As rotas administrativas verificam a linha alterada antes de auditar, mas update + audit ainda não são atômicos; isso permanece bloqueado até validar uma RPC transacional com o schema real.
 
 ## Endpoints
 
