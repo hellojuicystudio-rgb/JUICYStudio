@@ -85,13 +85,31 @@ function bearer(req: Request) {
   if (!header.startsWith("Bearer ")) throw Object.assign(new Error("UNAUTHORIZED"), { status: 401 });
   return header.slice(7);
 }
-async function inviteIsCommitted(db: ReturnType<typeof client>, metadata: Record<string, unknown>): Promise<boolean> {
+async function inviteIsCommitted(
+  db: ReturnType<typeof client>,
+  metadata: Record<string, unknown>,
+  userId: string,
+): Promise<boolean> {
   if (!hasCompleteOtpInviteClaims(metadata)) return false;
-  if (metadata.registration_flow !== "juicy-auth-otp-v9" &&
-      metadata.registration_flow !== "juicy-auth-otp-v10") return true;
+  const flow = metadata.registration_flow;
+  if (flow !== "juicy-auth-otp-v9" && flow !== "juicy-auth-otp-v10") return true;
+
+  const inviteId = metadata.invite_id as string;
+  const reservationId = metadata.invite_reservation_id as string;
   const { data: invite, error } = await db.from("team_invites")
-    .select("used_at,consumed_by").eq("id", metadata.invite_id as string).maybeSingle();
-  return !error && Boolean(invite?.used_at && invite.consumed_by === metadata.invite_reservation_id);
+    .select("used_at,consumed_by").eq("id", inviteId).maybeSingle();
+  if (error || !invite?.used_at || invite.consumed_by !== reservationId) return false;
+
+  // v10 claims are valid only for the Auth user durably pinned to this invite.
+  // v9 accounts predate the durable registration table and retain the consumed-
+  // reservation compatibility check above.
+  if (flow === "juicy-auth-otp-v9") return true;
+  const { data: registration, error: registrationError } = await db.from("team_invite_registrations")
+    .select("user_id,state")
+    .eq("invite_id", inviteId)
+    .eq("reservation_id", reservationId)
+    .maybeSingle();
+  return !registrationError && registration?.user_id === userId && registration.state === "committed";
 }
 
 async function authenticatePassword(email: string, password: string) {
@@ -176,7 +194,7 @@ async function findPendingRegistration(db: ReturnType<typeof client>, email: str
 async function getProfile(db: ReturnType<typeof client>, token: string) {
   const { data: authData, error: authError } = await db.auth.getUser(token);
   if (authError || !authData.user) throw Object.assign(new Error("UNAUTHORIZED"), { status: 401 });
-  if (!await inviteIsCommitted(db, authData.user.app_metadata ?? {})) {
+  if (!await inviteIsCommitted(db, authData.user.app_metadata ?? {}, authData.user.id)) {
     throw Object.assign(new Error("REGISTRATION_PENDING"), { status: 403 });
   }
   const { data: profile, error } = await db.from("profiles")
@@ -206,7 +224,7 @@ async function resolveIdentifier(db: ReturnType<typeof client>, raw: unknown) {
 
 async function loginWithPassword(db: ReturnType<typeof client>, email: string, password: string) {
   const auth = await authenticatePassword(email, password);
-  if (!await inviteIsCommitted(db, auth.user.app_metadata ?? {})) {
+  if (!await inviteIsCommitted(db, auth.user.app_metadata ?? {}, auth.user.id)) {
     throw Object.assign(new Error("REGISTRATION_PENDING"), { status: 403 });
   }
   const { data: profile, error } = await db.from("profiles")
@@ -665,7 +683,7 @@ Deno.serve(async (req: Request) => {
       const authDb = authClient();
       const { data, error } = await authDb.auth.refreshSession({ refresh_token: body.refreshToken });
       if (error || !data.session || !data.user) return json({ error: "INVALID_REFRESH_TOKEN" }, 401);
-      if (!await inviteIsCommitted(db, data.user.app_metadata ?? {})) {
+      if (!await inviteIsCommitted(db, data.user.app_metadata ?? {}, data.user.id)) {
         return json({ error: "REGISTRATION_PENDING" }, 403);
       }
       const { data: profile, error: profileError } = await db.from("profiles")
