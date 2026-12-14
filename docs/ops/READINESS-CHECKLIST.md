@@ -221,9 +221,9 @@ A proposta de correção está na branch `fix/otp-registration-finalization`; n�
 - [x] Adicionar verificação de convite confirmado em login, refresh e `/api/auth/me`.
 - [x] Propor tabela `team_invite_registrations` e RPC `pin_team_invite_registration` para fixar um convite a um único usuário.
 - [x] Alterar a proposta de reserva para bloquear takeover após pin, com lock da linha do convite; commit exige registro fixado e release não remove pin.
-- [ ] Testar SQL/RLS em banco descartável/staging e revisar compatibilidade com cadastros pendentes legados v9 antes de aplicar qualquer migration.
+- [ ] Testar SQL/RLS em banco descartável/staging: pin vs takeover, commit idempotente/ambíguo, falha Auth/perfil, senha incorreta, recuperação v9 (inclusive pin+commit concluído com perfil inativo), sessões pendentes e acesso legítimo.
 - [ ] Executar testes de concorrência e testes ponta a ponta do fluxo v10.
 - [ ] Abrir PR e aguardar CI/CodeRabbit.
 - [ ] Não publicar Edge Function nem aplicar migration em produção sem aprovação explícita.
 
-- [ ] Confirmar no staging que perfis v9 pendentes ficam inativos e que `projects` não pode ser lido apenas com `project_id` presente no JWT; validar também usuários ativos e admins legítimos.
+- [ ] Confirmar no staging que sessões v9/v10 com convite não consumido não acessam `projects`/`profiles`, inclusive por policies permissivas alternativas; validar também usuários ativos e admins legítimos. A migration não desativa perfis v9 automaticamente.
