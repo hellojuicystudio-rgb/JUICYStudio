@@ -84,9 +84,21 @@ function bearer(req: Request) {
   if (!header.startsWith("Bearer ")) throw Object.assign(new Error("UNAUTHORIZED"), { status: 401 });
   return header.slice(7);
 }
+async function inviteIsCommitted(db: ReturnType<typeof client>, metadata: Record<string, unknown>): Promise<boolean> {
+  if (metadata.registration_flow !== "juicy-auth-otp-v9" ||
+      typeof metadata.invite_id !== "string" ||
+      typeof metadata.invite_reservation_id !== "string") return true;
+  const { data: invite, error } = await db.from("team_invites")
+    .select("used_at,consumed_by").eq("id", metadata.invite_id).maybeSingle();
+  return !error && Boolean(invite?.used_at && invite.consumed_by === metadata.invite_reservation_id);
+}
+
 async function getProfile(db: ReturnType<typeof client>, token: string) {
   const { data: authData, error: authError } = await db.auth.getUser(token);
   if (authError || !authData.user) throw Object.assign(new Error("UNAUTHORIZED"), { status: 401 });
+  if (!await inviteIsCommitted(db, authData.user.app_metadata ?? {})) {
+    throw Object.assign(new Error("REGISTRATION_PENDING"), { status: 403 });
+  }
   const { data: profile, error } = await db.from("profiles")
     .select("id,project_id,display_name,user_code,role,email,active")
     .eq("id", authData.user.id).maybeSingle();
@@ -112,13 +124,19 @@ async function resolveIdentifier(db: ReturnType<typeof client>, raw: unknown) {
   return data[0];
 }
 
-async function loginWithPassword(db: ReturnType<typeof client>, email: string, password: string) {
-  const { data, error } = await db.auth.signInWithPassword({ email, password });
+async function loginWithPassword(db: ReturnType<typeof client>, email: string, password: string, allowPendingRegistration = false) {
+  // Keep password proof isolated from the service-role client used for invite RPCs.
+  const authDb = client();
+  const { data, error } = await authDb.auth.signInWithPassword({ email, password });
   if (error || !data.session || !data.user) throw Object.assign(new Error("INVALID_CREDENTIALS"), { status: 401 });
-  const { data: profile } = await db.from("profiles")
+  const committed = await inviteIsCommitted(db, data.user.app_metadata ?? {});
+  if (!committed && !allowPendingRegistration) {
+    throw Object.assign(new Error("REGISTRATION_PENDING"), { status: 403 });
+  }
+  const { data: profile, error: profileError } = await db.from("profiles")
     .select("display_name,role,project_id,user_code,email")
     .eq("id", data.user.id).eq("active", true).maybeSingle();
-  if (!profile) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { status: 403 });
+  if (profileError || !profile) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { status: 403 });
   return {
     session: data.session,
     user: { id: data.user.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
@@ -168,16 +186,6 @@ async function commitInvite(
   );
 }
 
-// Apaga a conta criada por esta operação e informa se a exclusão foi confirmada.
-async function rollbackUser(db: ReturnType<typeof client>, userId: string): Promise<boolean> {
-  const { error } = await db.auth.admin.deleteUser(userId);
-  if (error) {
-    console.error("ROLLBACK_USER_FAILED", userId);
-    return false;
-  }
-  return true;
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   const url = new URL(req.url);
@@ -211,7 +219,12 @@ Deno.serve(async (req: Request) => {
       if (typeof password !== "string" || password.length > 128) return json({ error: "INVALID_CREDENTIALS" }, 401);
       const profile = await resolveIdentifier(db, identifier);
       if (!profile) return json({ error: "INVALID_CREDENTIALS" }, 401);
-      return json(await loginWithPassword(db, profile.email, password));
+      try {
+        return json(await loginWithPassword(db, profile.email, password));
+      } catch (error) {
+        const status = Number((error as { status?: number }).status) || 401;
+        return json({ error: status === 403 ? "REGISTRATION_PENDING" : "INVALID_CREDENTIALS" }, status);
+      }
     }
 
     if (req.method === "POST" && path.endsWith("/api/auth/register-otp")) {
@@ -246,13 +259,17 @@ Deno.serve(async (req: Request) => {
 
         if (!isPendingRegistration) return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
 
-        const recovered = await commitInvite(db, metadata.invite_id, metadata.invite_reservation_id);
-        if (!recovered) return json({ error: "REGISTRATION_PENDING" }, 503);
+        // Prove account ownership before mutating the invitation. Password auth
+        // runs on an isolated client, leaving the service-role client privileged.
+        let pendingSession: Awaited<ReturnType<typeof loginWithPassword>>;
         try {
-          return json(await loginWithPassword(db, email, password), 200);
+          pendingSession = await loginWithPassword(db, email, password, true);
         } catch {
           return json({ error: "INVALID_CREDENTIALS" }, 401);
         }
+        const recovered = await commitInvite(db, metadata.invite_id, metadata.invite_reservation_id);
+        if (!recovered) return json({ error: "REGISTRATION_PENDING" }, 503);
+        return json(pendingSession, 200);
       }
 
       // Cada tentativa recebe um identificador próprio. A reserva é atômica no Postgres.
@@ -306,22 +323,19 @@ Deno.serve(async (req: Request) => {
         p_role: invite.role,
       });
       if (profileError) {
-        if (await rollbackUser(db, created.user.id)) {
-          await releaseInvite(db, invite.invite_id, reservationId);
-        }
-        return json({ error: "PROFILE_CREATION_FAILED" }, 500);
+        // The profile RPC may have committed even if its response failed. Do not
+        // delete the Auth account or release its invite during an ambiguous result.
+        console.error("PROFILE_CREATION_PENDING", created.user.id);
+        return json({ error: "REGISTRATION_PENDING" }, 503);
       }
 
-      // Cria a sessão antes do commit final. Se falhar, desfaz a conta e libera
-      // somente a reserva desta tentativa, e apenas após rollback confirmado.
+      // Verify the password on an isolated client, but never expose the session
+      // until the invitation commit has been confirmed.
       let loginResult: Awaited<ReturnType<typeof loginWithPassword>>;
       try {
-        loginResult = await loginWithPassword(db, email, password);
+        loginResult = await loginWithPassword(db, email, password, true);
       } catch {
-        if (await rollbackUser(db, created.user.id)) {
-          await releaseInvite(db, invite.invite_id, reservationId);
-        }
-        return json({ error: "SESSION_CREATION_FAILED" }, 500);
+        return json({ error: "INVALID_CREDENTIALS" }, 401);
       }
 
       // Consome o convite apenas depois de usuário, perfil e sessão estarem prontos.
