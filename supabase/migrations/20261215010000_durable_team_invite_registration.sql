@@ -29,7 +29,7 @@ security definer
 set search_path = ''
 as $function$
 declare
-  v_metadata jsonb := pg_catalog.coalesce(auth.jwt() -> 'app_metadata', '{}'::jsonb);
+  v_metadata jsonb := coalesce(auth.jwt() -> 'app_metadata', '{}'::jsonb);
   v_flow text := v_metadata ->> 'registration_flow';
   v_invite_id text := v_metadata ->> 'invite_id';
   v_reservation_id text := v_metadata ->> 'invite_reservation_id';
