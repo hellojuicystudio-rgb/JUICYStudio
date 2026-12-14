@@ -36,8 +36,10 @@ begin
   -- Serialize pinning with reservation takeover by locking the invite row first.
   perform 1 from public.team_invites i
    where i.id = p_invite_id
-     and i.reservation_id = p_reservation_id
-     and i.used_at is null
+     and (
+       (i.reservation_id = p_reservation_id and i.used_at is null)
+       or (i.used_at is not null and i.consumed_by = p_reservation_id)
+     )
    for update;
   if not found then
     return false;
