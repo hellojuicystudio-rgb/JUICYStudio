@@ -71,3 +71,10 @@ Os testes cobrem a validação dos pedidos (incluindo a recusa de campos forjado
 3. Teste de integração contra um ambiente de teste.
 4. Workflow de deploy do Worker no GitHub Actions, com os secrets configurados no repositório.
 5. Depois que o site migrar para `/api/quotes`, remover a política pública de INSERT (Fase 3).
+
+
+## WhatsApp (envio)
+- Módulo: `src/whatsapp.js` (Graph API v21.0, `sendWhatsAppText`).
+- Segredo: `npx wrangler secret put WHATSAPP_TOKEN` (nunca no repositório).
+- Variável pública: `WHATSAPP_PHONE_NUMBER_ID` em `wrangler.toml`.
+- Token temporário expira em 24h. Trocar por token permanente antes de produção.

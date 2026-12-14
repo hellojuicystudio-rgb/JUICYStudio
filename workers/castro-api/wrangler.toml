@@ -7,6 +7,10 @@ compatibility_date = "2026-12-01"
 JUICY_AUTH_URL = "https://vjfluclagdpxhstiteyr.supabase.co/functions/v1/juicy-auth"
 CASTRO_SUPABASE_URL = "https://lwdjkyjnuciggnczfxac.supabase.co"
 ALLOWED_ORIGIN = "https://castro-bbq.vercel.app"
+# ID do número na WhatsApp Cloud API (não é segredo)
+WHATSAPP_PHONE_NUMBER_ID = "1485463344653625"
+# Token: NÃO colocar aqui. Definir com: npx wrangler secret put WHATSAPP_TOKEN
+# Token temporário vale 24h; para produção usar token permanente de System User.
 
 # Rate limit por IP (binding nativo da Cloudflare)
 [[ratelimits]]
