@@ -29,7 +29,7 @@ No registro OTP v10, `team_invite_registrations` fixa duravelmente um convite a 
 
 ## Configuração e segurança
 
-Variáveis usadas pelo runtime: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY ou SUPABASE_SECRET_KEYS. Nunca commitar essas chaves.
+Variáveis usadas pelo runtime: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` ou `SUPABASE_SECRET_KEYS`, e `SUPABASE_ANON_KEY` (ou `SUPABASE_PUBLISHABLE_KEY`) para autenticação de senha em cliente isolado. A chave pública é usada somente no cliente de Auth; RPCs e leituras privilegiadas continuam no cliente service-role. Nunca commitar chaves.
 
 O código atual mantém Access-Control-Allow-Origin: *. Isso está documentado como pendência e não foi alterado nem publicado. Qualquer restrição de CORS exige confirmar os domínios oficiais e aprovação antes de republicar a Edge Function.
 
@@ -42,4 +42,4 @@ A migration cria `public.team_invite_registrations`, habilita RLS sem conceder a
 - permitir commit idempotente somente para o registro fixado;
 - impedir release de uma reserva já fixada.
 
-**Atenção:** esta migration é proposta versionada no Git e não foi aplicada ao Supabase. Antes de aplicar em staging, inventariar registros pendentes criados pelo v9, verificar a ausência prévia da tabela e validar as grants efetivas. Não publicar a Edge Function v10 antes da migration estar aplicada e testada no ambiente correspondente.
+**Atenção:** esta migration é proposta versionada no Git e não foi aplicada ao Supabase. Antes de aplicar em staging, inventariar registros pendentes criados pelo v9, reconciliar manualmente os convites com reserva já substituída, verificar a ausência prévia da tabela e validar as grants efetivas. Não publicar a Edge Function v10 antes da migration estar aplicada e testada no ambiente correspondente.
