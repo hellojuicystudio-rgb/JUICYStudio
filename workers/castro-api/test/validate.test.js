@@ -29,6 +29,17 @@ test('rejeita convidados fora da faixa e telefone curto', () => {
   assert.ok(validateQuote({ ...ok, phone: '123' }).error);
 });
 
+test('aceita datas reais e rejeita datas de calendário inexistentes', () => {
+  assert.equal(validateQuote({ ...ok, eventDate: '2024-02-29' }).row.event_date, '2024-02-29');
+  assert.equal(validateQuote({ ...ok, eventDate: '2026-02-31' }).error, 'Data do evento inválida');
+  assert.equal(validateQuote({ ...ok, eventDate: '2025-02-29' }).error, 'Data do evento inválida');
+});
+
+test('rejeita e-mail que excede o limite sem truncar silenciosamente', () => {
+  const email = 'a'.repeat(245) + '@example.com';
+  assert.equal(validateQuote({ ...ok, email }).error, 'E-mail inválido');
+});
+
 test('status administrativo só aceita valores conhecidos', () => {
   assert.equal(validateStatus({ status: 'nova' }).error, 'Status inválido');
   assert.equal(validateStatus({ status: 'confirmada' }).status, 'confirmada');

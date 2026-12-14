@@ -33,6 +33,7 @@ Este documento registra o que foi inspecionado, corrigido, testado e o que ainda
 - [x] Limitar o corpo JSON por leitura em streaming, mesmo sem Content-Length, nos endpoints públicos e administrativos.
 - [x] Adicionar testes unitários de hostname Turnstile, falha fechada e limite real de bytes.
 - [x] Fazer logs de erro estruturados sem registrar dados do cliente.
+- [x] Validar datas de calendário de forma estrita e rejeitar e-mails acima de 254 caracteres sem truncamento silencioso.
 - [ ] Aguardar execução do novo workflow no GitHub Actions e registrar o resultado real.
 - [ ] Revisar qualquer falha do workflow antes de considerar esta PR pronta.
 
@@ -51,6 +52,7 @@ Este documento registra o que foi inspecionado, corrigido, testado e o que ainda
 - [ ] Confirmar no Actions que npm ci, lint, testes, build e verify:build passam.
 - [ ] Fazer smoke test visual da página /castro.html em preview, com cardápio publicado.
 - [x] Adicionar testes unitários para renderização segura, estado vazio, indisponibilidade e aria-busy do catálogo.
+- [x] Adicionar testes de datas impossíveis e limite de tamanho do e-mail no Worker.
 - [ ] Testar os estados de catálogo carregando, vazio e indisponível no navegador.
 - [ ] Confirmar o domínio de produção e se a origem permitida no Worker corresponde exatamente ao domínio do site.
 - [ ] Confirmar que o formulário público de orçamento usa o endpoint aprovado e envia um token Turnstile válido.
