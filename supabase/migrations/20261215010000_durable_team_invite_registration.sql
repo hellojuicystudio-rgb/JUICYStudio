@@ -40,6 +40,24 @@ begin
   if v_invite_id is null or v_reservation_id is null then
     return false;
   end if;
+
+  -- v10 must bind the committed invitation to this exact Auth user.
+  if v_flow = 'juicy-auth-otp-v10' then
+    return exists (
+      select 1
+        from public.team_invites i
+        join public.team_invite_registrations r on r.invite_id = i.id
+       where i.id::text = v_invite_id
+         and i.used_at is not null
+         and i.consumed_by::text = v_reservation_id
+         and r.reservation_id::text = v_reservation_id
+         and r.user_id = (select auth.uid())
+         and r.state = 'committed'
+    );
+  end if;
+
+  -- v9 accounts predate the durable registration table. Preserve their
+  -- compatibility path while still requiring the exact consumed reservation.
   return exists (
     select 1 from public.team_invites i
      where i.id::text = v_invite_id
