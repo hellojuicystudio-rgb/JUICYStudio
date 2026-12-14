@@ -449,14 +449,16 @@ Deno.serve(async (req: Request) => {
         if (!pinReadError && pinRecord?.reservation_id === reservationId &&
             pinRecord?.user_id === created.user.id && pinRecord?.email === email) {
           pinConfirmed = true;
-        } else if (pinReadError) {
+        } else if (pinReadError || pinError) {
+          // A failed RPC response is ambiguous even when an immediate read sees
+          // no row: the original transaction may still be committing.
           console.error("INVITE_PIN_RECONCILIATION_PENDING", created.user.id);
           return json({ error: "REGISTRATION_PENDING" }, 503);
         }
       }
       if (!pinConfirmed) {
-        // The read confirmed that no matching pin exists; this account has no
-        // profile or session yet, so it is safe to remove.
+        // Only an explicit false plus a successful read can prove no pin exists.
+        // This account has no profile or session yet, so cleanup is then safe.
         await db.auth.admin.deleteUser(created.user.id);
         await releaseInvite(db, invite.invite_id, reservationId);
         return json({ error: "OTP_RESERVATION_LOST" }, 409);
