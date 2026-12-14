@@ -459,8 +459,7 @@ Deno.serve(async (req: Request) => {
         password,
         email_confirm: true,
         app_metadata: {
-          project_id: invite.project_id,
-          role: invite.role,
+          // Team claims are deliberately absent until the invitation is committed.
           registration_flow: "juicy-auth-otp-v10",
           invite_id: invite.invite_id,
           invite_reservation_id: reservationId,
