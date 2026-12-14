@@ -43,4 +43,4 @@ A migration cria `public.team_invite_registrations`, habilita RLS sem conceder a
 - permitir commit idempotente somente para o registro fixado;
 - impedir release de uma reserva já fixada.
 
-**Atenção:** esta migration é proposta versionada no Git e não foi aplicada ao Supabase. Antes de aplicar em staging, inventariar registros pendentes criados pelo v9, reconciliar manualmente os convites com reserva já substituída, verificar a ausência prévia da tabela, validar as grants efetivas e testar as mudanças de RLS/desativação de perfis. Não publicar a Edge Function v10 antes da migration estar aplicada e testada no ambiente correspondente.
+**Atenção:** esta migration é proposta versionada no Git e não foi aplicada ao Supabase. Antes de aplicar em staging, inventariar registros pendentes criados pelo v9, reconciliar manualmente os convites com reserva já substituída, verificar a ausência prévia da tabela, validar as grants efetivas e testar as mudanças de RLS. Não publicar a Edge Function v10 antes da migration estar aplicada e testada no ambiente correspondente.
