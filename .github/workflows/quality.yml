@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feat/base-modular]
+    branches: [main, feat/base-modular, fix/otp-registration-finalization]
 
 permissions:
   contents: read
@@ -48,3 +48,14 @@ jobs:
         run: node --test workers/castro-api/test/*.test.js
       - name: Validate Worker bundle and Wrangler config without deploying
         run: npx --yes wrangler@4 deploy --dry-run --config workers/castro-api/wrangler.toml
+
+  juicy-auth:
+    name: JUICY auth Edge Function type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check juicy-auth
+        run: deno check supabase/functions/juicy-auth/index.ts
