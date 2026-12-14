@@ -88,7 +88,7 @@ as $function$
 begin
   if p_invite_id is null or p_reservation_id is null or p_user_id is null
      or p_email is null or pg_catalog.length(pg_catalog.trim(p_email)) = 0
-     or p_project_id is null or p_role not in ('developer','administrador','parceiro','membro')
+     or p_project_id is null or p_role is null or p_role not in ('developer','administrador','parceiro','membro')
      or p_display_name is null or pg_catalog.length(pg_catalog.trim(p_display_name)) < 2 then
     return false;
   end if;
