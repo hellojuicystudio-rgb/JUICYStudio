@@ -49,3 +49,27 @@ test('orçamento aceita vazio e rejeita negativo', () => {
   assert.equal(validateBudget({ quotedValue: '' }).value, null);
   assert.ok(validateBudget({ quotedValue: -1 }).error);
 });
+
+
+test('rejeita coerções numéricas de booleanos, arrays e objetos', () => {
+  for (const guestCount of [true, false, [], {}, [2]]) {
+    assert.ok(validateQuote({ ...ok, guestCount }).error);
+  }
+  for (const estimatedValue of [true, false, [], {}]) {
+    assert.ok(validateQuote({ ...ok, estimatedValue }).error);
+  }
+  for (const quotedValue of [true, false, [], {}]) {
+    assert.ok(validateBudget({ quotedValue }).error);
+  }
+});
+
+test('orçamento exige objeto e só permite limpeza explícita', () => {
+  for (const body of [null, true, false, [], 'texto', 10]) {
+    assert.ok(validateBudget(body).error);
+  }
+  assert.equal(validateBudget({ quotedValue: '' }).value, null);
+});
+
+test('validação de pedido rejeita arrays como corpo', () => {
+  assert.ok(validateQuote([]).error);
+});
