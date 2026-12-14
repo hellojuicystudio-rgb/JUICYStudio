@@ -80,6 +80,11 @@ create policy "Members can update their own display name" on public.profiles
     and public.jwt_invite_is_committed());
 
 
+-- RLS policies restrict rows, not columns. Keep profile self-service writes
+-- limited to the one field named by the policy; service_role retains its own grants.
+revoke insert, update, delete on table public.profiles from public, anon, authenticated;
+grant update (display_name) on table public.profiles to authenticated;
+
 -- Restrictive guards are intentional: permissive PostgreSQL policies are OR-combined.
 -- Replacing only a known policy name is not sufficient if another permissive policy
 -- also grants access. These guards AND the invite/profile condition with every
