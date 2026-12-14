@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { hasCompleteOtpInviteClaims, readBoundedJsonBody } from "./guards.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
@@ -77,45 +78,7 @@ async function limited(db: ReturnType<typeof client>, req: Request, action: stri
   }
 }
 async function readBody(req: Request) {
-  const lengthHeader = req.headers.get("content-length");
-  const length = lengthHeader === null ? null : Number(lengthHeader);
-  if (length !== null && Number.isFinite(length) && length > 16384) {
-    throw Object.assign(new Error("PAYLOAD_TOO_LARGE"), { status: 413 });
-  }
-  if (!req.body) throw Object.assign(new Error("INVALID_JSON"), { status: 400 });
-
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > 16384) {
-        await reader.cancel().catch(() => undefined);
-        throw Object.assign(new Error("PAYLOAD_TOO_LARGE"), { status: 413 });
-      }
-      chunks.push(value);
-    }
-  } catch (error) {
-    if ((error as { status?: number }).status === 413) throw error;
-    throw Object.assign(new Error("INVALID_JSON"), { status: 400 });
-  }
-
-  try {
-    const bytes = new Uint8Array(total);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
-    return value as Record<string, unknown>;
-  } catch {
-    throw Object.assign(new Error("INVALID_JSON"), { status: 400 });
-  }
+  return await readBoundedJsonBody(req);
 }
 function bearer(req: Request) {
   const header = req.headers.get("authorization") ?? "";
@@ -123,15 +86,11 @@ function bearer(req: Request) {
   return header.slice(7);
 }
 async function inviteIsCommitted(db: ReturnType<typeof client>, metadata: Record<string, unknown>): Promise<boolean> {
-  const flow = metadata.registration_flow;
-  // Accounts outside the OTP invitation flow retain the existing auth behavior.
-  if (flow !== "juicy-auth-otp-v9" && flow !== "juicy-auth-otp-v10") return true;
-  // Once an account is marked as OTP-created, incomplete claims must fail closed.
-  if (typeof metadata.invite_id !== "string" || typeof metadata.invite_reservation_id !== "string") {
-    return false;
-  }
+  if (!hasCompleteOtpInviteClaims(metadata)) return false;
+  if (metadata.registration_flow !== "juicy-auth-otp-v9" &&
+      metadata.registration_flow !== "juicy-auth-otp-v10") return true;
   const { data: invite, error } = await db.from("team_invites")
-    .select("used_at,consumed_by").eq("id", metadata.invite_id).maybeSingle();
+    .select("used_at,consumed_by").eq("id", metadata.invite_id as string).maybeSingle();
   return !error && Boolean(invite?.used_at && invite.consumed_by === metadata.invite_reservation_id);
 }
 
