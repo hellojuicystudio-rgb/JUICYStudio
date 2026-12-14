@@ -136,12 +136,32 @@ create policy "OTP committed invite guard projects" on public.projects
     and exists (select 1 from public.profiles p
       where p.id = (select auth.uid()) and p.project_id = projects.id and p.active = true));
 
+-- SECURITY DEFINER avoids recursive evaluation of profiles RLS while checking
+-- the caller's live membership state (not merely the target row's state).
+create or replace function public.jwt_active_profile_matches_project()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select exists (
+    select 1 from public.profiles p
+     where p.id = (select auth.uid())
+       and p.active = true
+       and p.project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
+  );
+$function$;
+revoke all on function public.jwt_active_profile_matches_project() from public, anon;
+grant execute on function public.jwt_active_profile_matches_project() to authenticated, service_role;
+
 drop policy if exists "OTP committed invite guard profiles select" on public.profiles;
 create policy "OTP committed invite guard profiles select" on public.profiles
   as restrictive for select to authenticated
   using (active = true
     and project_id = nullif(((auth.jwt() -> 'app_metadata') ->> 'project_id'), '')::uuid
-    and public.jwt_invite_is_committed());
+    and public.jwt_invite_is_committed()
+    and public.jwt_active_profile_matches_project());
 
 drop policy if exists "OTP committed invite guard profiles update" on public.profiles;
 create policy "OTP committed invite guard profiles update" on public.profiles
@@ -271,6 +291,36 @@ begin
   return v_rows = 1;
 end;
 $function$;
+
+-- Serialize orphan-account cleanup with pinning on the same invite row.
+-- A true result is a durable authorization to delete only this unpinned orphan.
+create or replace function public.may_delete_unpinned_otp_user(
+  p_invite_id uuid, p_reservation_id uuid, p_user_id uuid
+) returns boolean
+language plpgsql security definer set search_path = ''
+as $function$
+declare v_invite public.team_invites%rowtype;
+begin
+  select i.* into v_invite from public.team_invites i
+   where i.id = p_invite_id
+   for update;
+  if not found then return false; end if;
+  if exists (select 1 from public.team_invite_registrations r
+      where r.invite_id = p_invite_id or r.user_id = p_user_id) then
+    return false;
+  end if;
+  -- A still-live reservation belongs to this attempt; an expired/reassigned
+  -- reservation cannot be pinned after this lock is released.
+  return v_invite.used_at is null
+     and v_invite.reservation_id is distinct from p_reservation_id
+     and (v_invite.reservation_id is null
+       or v_invite.reserved_at < pg_catalog.now() - interval '2 minutes'
+       or v_invite.expires_at <= pg_catalog.now());
+end;
+$function$;
+
+revoke all on function public.may_delete_unpinned_otp_user(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.may_delete_unpinned_otp_user(uuid, uuid, uuid) to service_role;
 
 create or replace function public.release_team_invite(
   p_invite_id uuid, p_reservation_id uuid
