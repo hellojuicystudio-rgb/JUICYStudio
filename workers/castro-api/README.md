@@ -1,80 +1,84 @@
 # castro-api (Cloudflare Worker)
 
-Gateway entre o site da Castro BBQ, o painel de gestão (na Juice Studio) e o banco do projeto Supabase **Castro BBQ Core**. É o único componente com a `service_role` da Castro, sempre em secret.
+Gateway entre o site da Castro BBQ, o painel de gestão (na Juice Studio) e o banco do projeto Supabase Castro BBQ Core. É o único componente com a service_role da Castro, sempre em secret.
 
-Status: **não publicado**. Código e testes de validação prontos; deploy depende de aprovação.
+Status: **não publicado**. Código e testes unitários de validação prontos; deploy depende de aprovação e dos itens deste checklist.
 
 ## Endpoints
 
 | Método | Rota | Acesso | Função |
 | --- | --- | --- | --- |
-| GET | `/health` | público | status do serviço |
-| POST | `/api/quotes` | site (origem permitida) + Turnstile + rate limit | registra pedido com status `nova` |
-| GET | `/api/admin/quotes` | dono | lista os 200 pedidos mais recentes |
-| PATCH | `/api/admin/quotes/:id/status` | dono | muda o status (grava auditoria) |
-| PATCH | `/api/admin/quotes/:id/budget` | dono | registra valor orçado e observações (grava auditoria) |
+| GET | /health | público | status do serviço |
+| POST | /api/quotes | site (origem permitida) + Turnstile + rate limit | registra pedido com status nova |
+| GET | /api/admin/quotes | dono | lista os 200 pedidos mais recentes |
+| PATCH | /api/admin/quotes/:id/status | dono | muda o status (grava auditoria) |
+| PATCH | /api/admin/quotes/:id/budget | dono | registra valor orçado e observações (grava auditoria) |
 
-### Corpo de POST /api/quotes
-```json
-{
-  "name": "string (2–160)",
-  "phone": "string com 8–15 dígitos",
-  "email": "opcional",
-  "eventType": "string (2–120)",
-  "guestCount": 30,
-  "eventDate": "YYYY-MM-DD ou vazio",
-  "eventPeriod": "opcional",
-  "cityNeighborhood": "string (2–180)",
-  "eventAddress": "opcional",
-  "menuPackageId": "opcional",
-  "menuPackageName": "opcional",
-  "menuItemIds": ["..."],
-  "menuGroups": [],
-  "estimatedValue": "número ou vazio",
-  "origin": "site-castro-bbq",
-  "turnstileToken": "obrigatório"
-}
-```
-Resposta 201: `{ "success": true, "code": "CBQ-2026-XXXXXX" }`. Campos de status, orçamento e observações enviados pelo cliente são **ignorados**: o pedido público sempre nasce com `status = nova`, sem valor e sem observações.
+## Corpo de POST /api/quotes
 
-### Autorização do painel
-1. O painel envia `Authorization: Bearer <token>` (sessão do `juicy-auth`).
-2. O gateway chama `GET {JUICY_AUTH_URL}/api/auth/me` e obtém `user.id`.
-3. Só entra quem tiver linha ativa em `castro_team_members` com `external_subject = user.id` e `role = 'owner'`.
+Campos esperados:
+- name: texto de 2 a 160 caracteres.
+- phone: telefone com 8 a 15 dígitos.
+- email: opcional, formato de e-mail válido.
+- eventType: texto de 2 a 120 caracteres.
+- guestCount: inteiro entre 1 e 5000.
+- eventDate: YYYY-MM-DD válido ou vazio.
+- eventPeriod: opcional.
+- cityNeighborhood: texto de 2 a 180 caracteres.
+- eventAddress: opcional.
+- menuPackageId e menuPackageName: opcionais.
+- menuItemIds: lista opcional, limitada a 200 itens.
+- menuGroups: lista opcional, limitada a 50 grupos.
+- estimatedValue: número não negativo ou vazio.
+- origin: opcional; padrão site-castro-bbq.
+- turnstileToken: obrigatório.
+
+Resposta 201: success=true e um código CBQ. Campos de status, orçamento e observações enviados pelo cliente são ignorados: o pedido público sempre nasce com status nova, sem valor orçado e sem observações.
+
+## Autorização do painel
+
+1. O painel envia Authorization: Bearer <token> (sessão do juicy-auth).
+2. O gateway chama GET {JUICY_AUTH_URL}/api/auth/me e obtém user.id.
+3. Só entra quem tiver linha ativa em castro_team_members com external_subject = user.id e role = owner.
 
 Para liberar o primeiro dono é preciso inserir essa linha no Castro Core. Isso é uma escrita no banco e precisa de aprovação explícita.
 
 ## Valores de status
-Pedido público: `nova`. Administrativos: `em_analise`, `orcamento`, `aguardando_sinal`, `confirmada`, `concluida`, `cancelada`, `recusada`.
 
-Atenção: os status do banco **não são os mesmos** do protótipo da gestão atual (`orcamento`, `confirmada`, `concluida`, `cancelada` e `nova` lá dentro). O painel novo deve usar exatamente os valores acima.
+Pedido público: nova. Administrativos: em_analise, orcamento, aguardando_sinal, confirmada, concluida, cancelada e recusada.
 
-## Configuração
+Atenção: os status do banco não são os mesmos do protótipo da gestão atual. O painel novo deve usar exatamente os valores acima.
 
-Variáveis públicas (em `wrangler.toml`): `JUICY_AUTH_URL`, `CASTRO_SUPABASE_URL`, `ALLOWED_ORIGIN`.
+## Configuração e secrets
 
-Secrets (via `npx wrangler secret put <NOME>`, nunca no repositório):
-- `CASTRO_SERVICE_ROLE_KEY`: chave `service_role` do projeto Castro Core.
-- `TURNSTILE_SECRET_KEY`: segredo do Turnstile (chave de servidor).
+Variáveis não secretas: JUICY_AUTH_URL, CASTRO_SUPABASE_URL, ALLOWED_ORIGIN e WHATSAPP_PHONE_NUMBER_ID. O identificador do número é apenas configuração; não habilita envio por si só.
 
-O binding `QUOTE_RATE_LIMITER` no `wrangler.toml` usa um `namespace_id` de exemplo. Antes do deploy, troque pelo id real da conta.
+Secrets necessários para o fluxo atual (via wrangler secret put, nunca no repositório):
+- CASTRO_SERVICE_ROLE_KEY: chave de servidor do projeto Castro Core.
+- TURNSTILE_SECRET_KEY: segredo de servidor do Turnstile.
+
+Não configurar WHATSAPP_TOKEN nesta etapa. O helper src/whatsapp.js permanece isolado e sem rota chamadora; o envio empresarial de WhatsApp foi adiado.
+
+## Rate limit
+
+- QUOTE_RATE_LIMITER usa o Rate Limiting API nativo da Cloudflare.
+- namespace_id é um identificador positivo inteiro, único na conta Cloudflare. Não é um ID de recurso que precise ser criado no painel. O valor 1001 é válido se não colidir com outra binding da mesma conta; reutilizá-lo intencionalmente compartilha contadores para a mesma chave.
+- A regra atual é 10 chamadas por 60 segundos por chave, mas a decisão é aproximada e local a cada localidade Cloudflare, não um limite global rígido. O código usa o IP como chave; redes móveis e NAT podem compartilhar IPs e causar bloqueios colaterais.
+- CORS não é autenticação. O endpoint depende de Turnstile, validação de payload, rate limit e controle de autorização nas rotas administrativas.
+- Para um limite estrito e global, será necessário um mecanismo coordenado, como Durable Objects, após avaliar custo e necessidade.
+
+Referência oficial: https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
+
+## Observabilidade
+
+O Worker está configurado para enviar logs de invocação e traces para a observabilidade da Cloudflare quando for publicado. Não há publicação nesta etapa.
 
 ## Testes
-```bash
-node --test test/
-```
-Os testes cobrem a validação dos pedidos (incluindo a recusa de campos forjados pelo cliente) e dos status e orçamentos. Ainda não há teste de integração com o Supabase nem com o Turnstile.
+
+Execute node --test workers/castro-api/test/*.test.js.
+
+Os testes cobrem validação de pedidos, recusa de campos administrativos forjados, status/orçamentos e o helper de WhatsApp isolado. Ainda não há teste de integração com o Supabase nem com o Turnstile.
 
 ## Pendências antes do deploy
-1. Aprovação do deploy e do `namespace_id` real do rate limit.
-2. Inserção do dono em `castro_team_members` (decisão sua).
-3. Teste de integração contra um ambiente de teste.
-4. Workflow de deploy do Worker no GitHub Actions, com os secrets configurados no repositório.
-5. Depois que o site migrar para `/api/quotes`, remover a política pública de INSERT (Fase 3).
 
-
-## WhatsApp (envio)
-- Módulo: `src/whatsapp.js` (Graph API v21.0, `sendWhatsAppText`).
-- Segredo: `npx wrangler secret put WHATSAPP_TOKEN` (nunca no repositório).
-- Variável pública: `WHATSAPP_PHONE_NUMBER_ID` em `wrangler.toml`.
-- Token temporário expira em 24h. Trocar por token permanente antes de produção.
+Consulte docs/ops/READINESS-CHECKLIST.md. Nenhum segredo deve ser adicionado ao GitHub, ao Wrangler TOML ou ao frontend.

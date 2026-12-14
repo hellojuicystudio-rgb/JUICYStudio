@@ -2,13 +2,17 @@ import { fetchCatalog, fetchSiteContent } from '../castro-data/index.js';
 
 export async function renderCastroCatalog(root) {
   if (!root) return;
+
+  root.setAttribute('aria-busy', 'true');
   root.textContent = 'Carregando cardápio…';
+
   try {
     const [catalog, content] = await Promise.all([fetchCatalog(fetch), fetchSiteContent(fetch)]);
     if (!catalog.menus.length) {
       root.textContent = 'Nenhum cardápio disponível no momento.';
       return;
     }
+
     root.innerHTML = '';
     for (const menu of catalog.menus) {
       const card = document.createElement('article');
@@ -20,6 +24,7 @@ export async function renderCastroCatalog(root) {
       card.append(title, desc);
       root.append(card);
     }
+
     if (content?.note) {
       const note = document.createElement('p');
       note.textContent = String(content.note);
@@ -27,5 +32,7 @@ export async function renderCastroCatalog(root) {
     }
   } catch {
     root.textContent = 'Não foi possível carregar o cardápio agora.';
+  } finally {
+    root.setAttribute('aria-busy', 'false');
   }
 }
