@@ -63,3 +63,14 @@ Deno.test("bounded body reader rejects malformed JSON", async () => {
   const req = new Request("https://example.test", { method: "POST", body: "{" });
   await expectStatus(readBoundedJsonBody(req), 400);
 });
+
+
+Deno.test("bounded body reader maps undefined stream rejection to INVALID_JSON", async () => {
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.error(undefined);
+    },
+  });
+  const req = new Request("https://example.test", { method: "POST", body: stream });
+  await expectStatus(readBoundedJsonBody(req), 400);
+});
