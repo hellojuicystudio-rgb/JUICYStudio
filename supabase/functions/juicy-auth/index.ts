@@ -342,9 +342,50 @@ Deno.serve(async (req: Request) => {
       }
 
       const { data: existing, error: existingError } = await db.from("profiles")
-        .select("id").eq("email", email).maybeSingle();
+        .select("id,project_id,role,display_name,user_code,email,active")
+        .eq("email", email).maybeSingle();
       if (existingError) return json({ error: "EMAIL_CHECK_FAILED" }, 500);
-      if (existing) return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
+      if (existing) {
+        const { data: authRecord, error: authRecordError } = await db.auth.admin.getUserById(existing.id);
+        const user = authRecord?.user;
+        const metadata = user?.app_metadata ?? {};
+        const legacyPending =
+          !authRecordError &&
+          user?.email?.toLowerCase() === email &&
+          metadata.registration_flow === "juicy-auth-otp-v9" &&
+          typeof metadata.invite_id === "string" &&
+          typeof metadata.invite_reservation_id === "string" &&
+          metadata.project_id === existing.project_id &&
+          metadata.role === existing.role;
+        if (!legacyPending) return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
+
+        let auth;
+        try {
+          auth = await authenticatePassword(email, password);
+        } catch {
+          return json({ error: "INVALID_CREDENTIALS" }, 401);
+        }
+        const { data: pinned, error: pinError } = await db.rpc("pin_team_invite_registration", {
+          p_invite_id: metadata.invite_id,
+          p_reservation_id: metadata.invite_reservation_id,
+          p_user_id: user.id,
+          p_email: email,
+        });
+        if (pinError || pinned !== true) {
+          const { data: pinRecord, error: pinReadError } = await db.from("team_invite_registrations")
+            .select("reservation_id,user_id,email").eq("invite_id", metadata.invite_id).maybeSingle();
+          if (pinReadError || pinRecord?.reservation_id !== metadata.invite_reservation_id ||
+              pinRecord?.user_id !== user.id || pinRecord?.email !== email) {
+            return json({ error: "REGISTRATION_PENDING" }, 503);
+          }
+        }
+        const committed = await commitInvite(db, metadata.invite_id, metadata.invite_reservation_id);
+        if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
+        return json({
+          session: auth.session,
+          user: { id: user.id, email: existing.email, name: existing.display_name, role: existing.role, project_id: existing.project_id, user_code: existing.user_code },
+        }, 200);
+      }
 
       // Cada tentativa recebe um identificador próprio. A reserva é atômica no Postgres.
       const reservationId = crypto.randomUUID();
