@@ -85,7 +85,7 @@ function bearer(req: Request) {
   return header.slice(7);
 }
 async function inviteIsCommitted(db: ReturnType<typeof client>, metadata: Record<string, unknown>): Promise<boolean> {
-  if (metadata.registration_flow !== "juicy-auth-otp-v9" ||
+  if (!["juicy-auth-otp-v9", "juicy-auth-otp-v10"].includes(String(metadata.registration_flow)) ||
       typeof metadata.invite_id !== "string" ||
       typeof metadata.invite_reservation_id !== "string") return true;
   const { data: invite, error } = await db.from("team_invites")
@@ -301,7 +301,7 @@ Deno.serve(async (req: Request) => {
           !authRecordError &&
           user?.email?.toLowerCase() === email &&
           pending.email === email &&
-          metadata.registration_flow === "juicy-auth-otp-v9" &&
+          metadata.registration_flow === "juicy-auth-otp-v10" &&
           metadata.invite_id === pending.invite_id &&
           metadata.invite_reservation_id === pending.reservation_id &&
           metadata.project_id &&
@@ -383,9 +383,24 @@ Deno.serve(async (req: Request) => {
         p_user_id: created.user.id,
         p_email: email,
       });
-      if (pinError || pinned !== true) {
-        // No durable pin means this account cannot finalize the invitation.
-        // It has no profile or session yet, so it is safe to remove.
+      let pinConfirmed = !pinError && pinned === true;
+      if (!pinConfirmed) {
+        // Reconcile an ambiguous RPC response before any cleanup. Deleting an Auth
+        // user after a successful pin would strand the invitation permanently.
+        const { data: pinRecord, error: pinReadError } = await db.from("team_invite_registrations")
+          .select("reservation_id,user_id,email")
+          .eq("invite_id", invite.invite_id).maybeSingle();
+        if (!pinReadError && pinRecord?.reservation_id === reservationId &&
+            pinRecord?.user_id === created.user.id && pinRecord?.email === email) {
+          pinConfirmed = true;
+        } else if (pinReadError) {
+          console.error("INVITE_PIN_RECONCILIATION_PENDING", created.user.id);
+          return json({ error: "REGISTRATION_PENDING" }, 503);
+        }
+      }
+      if (!pinConfirmed) {
+        // The read confirmed that no matching pin exists; this account has no
+        // profile or session yet, so it is safe to remove.
         await db.auth.admin.deleteUser(created.user.id);
         await releaseInvite(db, invite.invite_id, reservationId);
         return json({ error: "OTP_RESERVATION_LOST" }, 409);
