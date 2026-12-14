@@ -149,3 +149,15 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 7. [ ] Aprovar separadamente qualquer escrita no Supabase ou deploy na Cloudflare.
 
 **Merge de código não significa deploy.** Nenhum item deste checklist autoriza publicação ou alteração de produção.
+
+
+## 12. Revisão CodeRabbit — correções e bloqueios
+
+- [x] Normalizar a ação status/budget antes do dispatch, mantendo UUIDs case-insensitive.
+- [x] Exigir representação do PATCH e confirmar que uma linha foi alterada antes de responder sucesso ou auditar; retornar 404 quando não houver pedido.
+- [x] Rejeitar booleanos, arrays e objetos em campos numéricos antes da coerção.
+- [x] Rejeitar corpo de orçamento null, primitivo ou array; manter limpeza explícita com `{"quotedValue":""}`.
+- [x] Adicionar testes unitários para as validações de tipos e limpeza explícita.
+- [ ] Tornar atualização do pedido e gravação em `castro_audit_log` atômicas. Bloqueado até confirmar tipos/constraints reais das duas tabelas e criar/testar a RPC transacional; não inventar schema nem executar SQL em produção.
+- [ ] Fechar a janela de autoridade durante o registro OTP e tornar a recuperação após resultado ambíguo do commit do convite reconciliável. Bloqueado até verificar o schema/RPCs reais do banco Juice e definir um estado de finalização durável. Não liberar sessão/permissões antecipadamente.
+- [ ] Confirmar as assinaturas e retornos reais de `reserve_team_invite`, `commit_team_invite` e `release_team_invite` contra o banco Juice antes de deploy.
