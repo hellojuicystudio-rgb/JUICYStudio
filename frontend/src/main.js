@@ -10,3 +10,4 @@ initAuthEvents();
 initButtonLiquid();
 initAuthSubmit();
 startInitialSequence();
+

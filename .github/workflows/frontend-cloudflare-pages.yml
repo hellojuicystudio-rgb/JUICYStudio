@@ -1,8 +1,7 @@
 name: Deploy JUICYStudio frontend to Cloudflare Pages
+# Publicação deliberada: merge em main não dispara deploy.
+# Execute manualmente somente após aprovação explícita para publicar.
 on:
-  push:
-    branches: [main]
-    paths: ["frontend/**", ".github/workflows/frontend-cloudflare-pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read

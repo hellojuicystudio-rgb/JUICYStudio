@@ -50,18 +50,22 @@ function randomOtp() {
 async function limited(db: ReturnType<typeof client>, req: Request, action: string, subject: string) {
   const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   const checks = [
-    { key: await sha256(`${action}:${ip}:global`), max: 20 },
-    { key: await sha256(`${action}:${ip}:${subject.toLowerCase().slice(0, 160)}`), max: action === "identify" || action === "register" || action === "otp" ? 8 : 10 },
+    { key: await sha256(`${action}:${ip}:global`), max: 20, scope: "ip" },
+    { key: await sha256(`${action}:${ip}:${subject.toLowerCase().slice(0, 160)}`), max: action === "identify" || action === "register" || action === "otp" ? 8 : 10, scope: "subject" },
   ];
-  // Palpites de OTP: teto global entre todos os IPs
-  if (action === "otp") checks.push({ key: await sha256("otp:all"), max: 100 });
+  // Limite OTP compartilhado entre todos os IPs.
+  if (action === "otp") checks.push({ key: await sha256("otp:all"), max: 100, scope: "global_otp" });
   for (const check of checks) {
     const { data, error } = await db.rpc("check_auth_rate_limit", {
       p_bucket_key: check.key,
       p_max_attempts: check.max,
       p_window_seconds: 60,
     });
-    if (error || data !== true) throw Object.assign(new Error("RATE_LIMITED"), { status: 429 });
+    if (error || data !== true) {
+      // Log agregado para acompanhar bloqueios sem registrar IP, e-mail ou OTP.
+      console.warn("AUTH_RATE_LIMITED", { action, scope: check.scope });
+      throw Object.assign(new Error("RATE_LIMITED"), { status: 429 });
+    }
   }
 }
 async function readBody(req: Request) {
@@ -121,19 +125,56 @@ async function loginWithPassword(db: ReturnType<typeof client>, email: string, p
   };
 }
 
-// Devolve o convite pelo ID, só se ele estiver consumido.
-async function restoreInvite(db: ReturnType<typeof client>, inviteId: string) {
-  const { error } = await db.from("team_invites")
-    .update({ used_at: null, expires_at: new Date(Date.now() + INVITE_TTL_SECONDS * 1000).toISOString() })
-    .eq("id", inviteId)
-    .not("used_at", "is", null);
-  if (error) console.error("RESTORE_INVITE_FAILED", inviteId);
+// Libera somente a reserva pertencente a esta tentativa. A validade original do OTP não é estendida.
+async function releaseInvite(
+  db: ReturnType<typeof client>,
+  inviteId: string,
+  reservationId: string,
+): Promise<boolean> {
+  const { data, error } = await db.rpc("release_team_invite", {
+    p_invite_id: inviteId,
+    p_reservation_id: reservationId,
+  });
+  if (error || data !== true) {
+    console.error("INVITE_RELEASE_FAILED", inviteId);
+    return false;
+  }
+  return true;
 }
 
-// Apaga a conta criada pela operação e informa se funcionou.
+// Confirma o consumo com repetição idempotente e reconcilia a resposta com o estado persistido.
+// Em resultado ambíguo, nunca apaga a conta nem libera a reserva: isso poderia desfazer
+// um cadastro cujo commit já ocorreu no banco.
+async function commitInvite(
+  db: ReturnType<typeof client>,
+  inviteId: string,
+  reservationId: string,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data, error } = await db.rpc("commit_team_invite", {
+      p_invite_id: inviteId,
+      p_reservation_id: reservationId,
+    });
+    if (!error && data === true) return true;
+  }
+
+  const { data: invite, error: readError } = await db.from("team_invites")
+    .select("used_at,consumed_by,reservation_id")
+    .eq("id", inviteId)
+    .maybeSingle();
+
+  return !readError && Boolean(
+    invite?.used_at && invite.consumed_by === reservationId
+  );
+}
+
+// Apaga a conta criada por esta operação e informa se a exclusão foi confirmada.
 async function rollbackUser(db: ReturnType<typeof client>, userId: string): Promise<boolean> {
   const { error } = await db.auth.admin.deleteUser(userId);
-  if (error) { console.error("ROLLBACK_USER_FAILED", userId); return false; }
+  if (error) {
+    console.error("ROLLBACK_USER_FAILED", userId);
+    return false;
+  }
   return true;
 }
 
@@ -185,20 +226,52 @@ Deno.serve(async (req: Request) => {
       if (!validName(displayName)) return json({ error: "INVALID_NAME" }, 400);
       if (!validPassword(password)) return json({ error: "PASSWORD_TOO_WEAK" }, 400);
 
+      // Se uma tentativa anterior chegou a criar usuário/perfil, reconcilia o commit
+      // usando metadados de servidor gravados na criação. Nunca trata um usuário comum
+      // como cadastro pendente nem permite que o cliente forneça esses identificadores.
       const { data: existing, error: existingError } = await db.from("profiles")
-        .select("id").eq("email", email).maybeSingle();
+        .select("id,project_id,role").eq("email", email).maybeSingle();
       if (existingError) return json({ error: "EMAIL_CHECK_FAILED" }, 500);
-      if (existing) return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
+      if (existing) {
+        const { data: authRecord, error: authRecordError } = await db.auth.admin.getUserById(existing.id);
+        const metadata = authRecord?.user?.app_metadata ?? {};
+        const isPendingRegistration =
+          !authRecordError &&
+          authRecord?.user?.email?.toLowerCase() === email &&
+          metadata.registration_flow === "juicy-auth-otp-v9" &&
+          typeof metadata.invite_id === "string" &&
+          typeof metadata.invite_reservation_id === "string" &&
+          metadata.project_id === existing.project_id &&
+          metadata.role === existing.role;
 
-      const { data: consumed, error: consumeError } = await db.rpc("consume_team_invite", {
+        if (!isPendingRegistration) return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
+
+        const recovered = await commitInvite(db, metadata.invite_id, metadata.invite_reservation_id);
+        if (!recovered) return json({ error: "REGISTRATION_PENDING" }, 503);
+        try {
+          return json(await loginWithPassword(db, email, password), 200);
+        } catch {
+          return json({ error: "INVALID_CREDENTIALS" }, 401);
+        }
+      }
+
+      // Cada tentativa recebe um identificador próprio. A reserva é atômica no Postgres.
+      const reservationId = crypto.randomUUID();
+      const { data: reserved, error: reserveError } = await db.rpc("reserve_team_invite", {
         p_code_hash: await sha256(code),
+        p_reservation_id: reservationId,
       });
-      const invite = Array.isArray(consumed) ? consumed[0] : consumed;
-      if (consumeError || !invite) return json({ error: "OTP_INVALID_OR_EXPIRED" }, 400);
+      const invite = Array.isArray(reserved) ? reserved[0] : reserved;
+      if (reserveError || !invite) return json({ error: "OTP_INVALID_OR_EXPIRED" }, 400);
 
-      const { data: project } = await db.from("projects").select("id,active").eq("id", invite.project_id).maybeSingle();
+      const { data: project, error: projectError } = await db.from("projects")
+        .select("id,active").eq("id", invite.project_id).maybeSingle();
+      if (projectError) {
+        await releaseInvite(db, invite.invite_id, reservationId);
+        return json({ error: "PROJECT_CHECK_FAILED" }, 500);
+      }
       if (!project?.active) {
-        await restoreInvite(db, invite.invite_id);
+        await releaseInvite(db, invite.invite_id, reservationId);
         return json({ error: "PROJECT_INACTIVE" }, 403);
       }
 
@@ -206,13 +279,23 @@ Deno.serve(async (req: Request) => {
         email,
         password,
         email_confirm: true,
-        app_metadata: { project_id: invite.project_id, role: invite.role },
+        app_metadata: {
+          project_id: invite.project_id,
+          role: invite.role,
+          registration_flow: "juicy-auth-otp-v9",
+          invite_id: invite.invite_id,
+          invite_reservation_id: reservationId,
+        },
         user_metadata: { display_name: displayName },
       });
       if (createError || !created.user) {
-        // nenhuma conta foi criada, então é seguro devolver o convite
-        await restoreInvite(db, invite.invite_id);
-        return json({ error: createError?.message?.toLowerCase().includes("already") ? "EMAIL_ALREADY_REGISTERED" : "ACCOUNT_CREATION_FAILED" }, 409);
+        // Só libera em erro determinístico de duplicidade. Falhas ambíguas mantêm
+        // a reserva até o lease expirar, evitando duas contas para o mesmo convite.
+        if (createError?.message?.toLowerCase().includes("already")) {
+          await releaseInvite(db, invite.invite_id, reservationId);
+          return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
+        }
+        return json({ error: "ACCOUNT_CREATION_FAILED" }, 409);
       }
 
       const { error: profileError } = await db.rpc("create_profile_for_user", {
@@ -223,16 +306,31 @@ Deno.serve(async (req: Request) => {
         p_role: invite.role,
       });
       if (profileError) {
-        // só reabre o convite se a conta parcial foi mesmo apagada
-        if (await rollbackUser(db, created.user.id)) await restoreInvite(db, invite.invite_id);
+        if (await rollbackUser(db, created.user.id)) {
+          await releaseInvite(db, invite.invite_id, reservationId);
+        }
         return json({ error: "PROFILE_CREATION_FAILED" }, 500);
       }
+
+      // Cria a sessão antes do commit final. Se falhar, desfaz a conta e libera
+      // somente a reserva desta tentativa, e apenas após rollback confirmado.
+      let loginResult: Awaited<ReturnType<typeof loginWithPassword>>;
       try {
-        return json(await loginWithPassword(db, email, password), 201);
+        loginResult = await loginWithPassword(db, email, password);
       } catch {
-        if (await rollbackUser(db, created.user.id)) await restoreInvite(db, invite.invite_id);
+        if (await rollbackUser(db, created.user.id)) {
+          await releaseInvite(db, invite.invite_id, reservationId);
+        }
         return json({ error: "SESSION_CREATION_FAILED" }, 500);
       }
+
+      // Consome o convite apenas depois de usuário, perfil e sessão estarem prontos.
+      // Se a resposta do Postgres for ambígua, preserva a conta e a reserva para
+      // reconciliação segura numa nova tentativa com o mesmo e-mail/OTP.
+      const committed = await commitInvite(db, invite.invite_id, reservationId);
+      if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
+
+      return json(loginResult, 201);
     }
 
     if (req.method === "POST" && path.endsWith("/api/invites/generate")) {
