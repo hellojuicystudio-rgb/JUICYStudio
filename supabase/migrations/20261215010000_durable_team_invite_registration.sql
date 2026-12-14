@@ -60,7 +60,10 @@ begin
 
   -- Lock first, then inspect the durable pin in a subsequent statement snapshot.
   select i.* into v_invite from public.team_invites i
-   where i.code_hash = p_code_hash for update;
+   where i.code_hash = p_code_hash
+   order by i.created_at desc
+   limit 1
+   for update;
   if not found then return; end if;
   if v_invite.used_at is not null or v_invite.expires_at <= pg_catalog.now()
      or exists (select 1 from public.team_invite_registrations r where r.invite_id = v_invite.id)
