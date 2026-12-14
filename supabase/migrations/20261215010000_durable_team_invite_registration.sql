@@ -127,9 +127,16 @@ begin
   -- Lock the same invite row as reserve_team_invite to serialize pin vs takeover.
   perform 1 from public.team_invites i
    where i.id = p_invite_id and i.project_id = p_project_id and i.role = p_role
-     and ((i.reservation_id = p_reservation_id and i.used_at is null)
+     and ((i.reservation_id = p_reservation_id and i.used_at is null
+           and i.expires_at > pg_catalog.now())
        or (i.used_at is not null and i.consumed_by = p_reservation_id))
      and exists (select 1 from public.projects p where p.id = p_project_id and p.active = true)
+     and exists (select 1 from auth.users u
+       where u.id = p_user_id
+         and pg_catalog.lower(u.email) = pg_catalog.lower(pg_catalog.btrim(p_email))
+         and u.raw_app_meta_data ->> 'invite_id' = p_invite_id::text
+         and u.raw_app_meta_data ->> 'invite_reservation_id' = p_reservation_id::text
+         and u.raw_app_meta_data ->> 'registration_flow' in ('juicy-auth-otp-v9','juicy-auth-otp-v10'))
    for update;
   if not found then return false; end if;
 
@@ -145,6 +152,30 @@ begin
       and r.display_name = pg_catalog.btrim(p_display_name));
 end;
 $function$;
+
+-- Reconcile an Auth account created successfully when the client received an
+-- ambiguous createUser response and the durable registration pin was not written.
+-- This lookup is server-only; it returns no password, token, or user-editable claims.
+create or replace function public.find_otp_registration_by_email(p_email text)
+returns table(user_id uuid, invite_id text, reservation_id text)
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select u.id,
+         u.raw_app_meta_data ->> 'invite_id',
+         u.raw_app_meta_data ->> 'invite_reservation_id'
+    from auth.users u
+   where pg_catalog.lower(u.email) = pg_catalog.lower(pg_catalog.btrim(p_email))
+     and u.raw_app_meta_data ->> 'registration_flow' = 'juicy-auth-otp-v10'
+     and u.raw_app_meta_data ->> 'invite_id' is not null
+     and u.raw_app_meta_data ->> 'invite_reservation_id' is not null
+   limit 1;
+$function$;
+
+revoke all on function public.find_otp_registration_by_email(text) from public, anon, authenticated;
+grant execute on function public.find_otp_registration_by_email(text) to service_role;
 
 create or replace function public.reserve_team_invite(
   p_code_hash text, p_reservation_id uuid
