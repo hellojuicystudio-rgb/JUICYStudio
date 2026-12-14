@@ -1,7 +1,7 @@
 -- Projeto Castro BBQ Core (lwdjkyjnuciggnczfxac)
--- Remove escrita e TRUNCATE de anon/authenticated nas tabelas públicas.
--- Leitura continua liberada (policies de SELECT já existentes controlam o conteúdo).
--- Escrita da Castro passa somente pelo castro-api (service_role, no servidor).
+-- Registro de revogações de privilégios públicos. Consulte README antes de executar.
+-- A revogação de INSERT em castro_quote_requests observada no banco não está
+-- representada neste arquivo; não inferir que este arquivo reproduz todo o estado remoto.
 
 revoke insert, update, delete, truncate, references, trigger
   on public.categories, public.menus, public.products, public.menu_products

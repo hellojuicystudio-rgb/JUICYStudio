@@ -1,8 +1,8 @@
 # castro-api (Cloudflare Worker)
 
-Gateway entre o site da Castro BBQ, o painel de gestão (na Juice Studio) e o banco do projeto Supabase Castro BBQ Core. É o único componente com a service_role da Castro, sempre em secret.
+Gateway entre o site da Castro BBQ, o painel de gestão da JUICYStudio e o banco do projeto Supabase Castro BBQ Core. É o único componente desta arquitetura com acesso à service_role da Castro, sempre em secret.
 
-Status: **não publicado**. Código e testes unitários de validação prontos; deploy depende de aprovação e dos itens deste checklist.
+Status: **não publicado**. Código e testes unitários prontos; integração com o formulário público e deploy continuam pendentes.
 
 ## Endpoints
 
@@ -49,7 +49,15 @@ Resposta 201: success=true e um código CBQ. Campos de status, orçamento e obse
 2. O gateway chama GET {JUICY_AUTH_URL}/api/auth/me e obtém user.id.
 3. Só entra quem tiver linha ativa em castro_team_members com external_subject = user.id e role = owner.
 
-Para liberar o primeiro dono é preciso inserir essa linha no Castro Core. Isso é uma escrita no banco e precisa de aprovação explícita.
+O último levantamento encontrou zero registros em castro_team_members. Portanto, a autorização administrativa ainda não está liberada para nenhum owner. Inserir o primeiro membro é uma escrita no banco e exige aprovação explícita.
+
+## Integração pública ainda pendente
+
+O código atual do site no repositório separado Castro_BBQ ainda envia POST diretamente para /rest/v1/castro_quote_requests usando a chave publicável do Supabase. Ele não envia token Turnstile e ainda não chama este Worker.
+
+A consulta somente de leitura ao banco confirmou que anon e authenticated não têm privilégio INSERT em castro_quote_requests, embora exista uma policy RLS de INSERT. A policy não concede o privilégio SQL. Portanto, o caminho atual do site não consegue persistir o pedido no banco.
+
+A correção planejada é integrar o formulário ao POST /api/quotes e obter/enviar o token Turnstile. Não restaurar INSERT público como atalho. Essa alteração do site não está incluída neste repositório/PR.
 
 ## Valores de status
 
@@ -59,13 +67,13 @@ Atenção: os status do banco não são os mesmos do protótipo da gestão atual
 
 ## Configuração e secrets
 
-Variáveis não secretas: JUICY_AUTH_URL, CASTRO_SUPABASE_URL, ALLOWED_ORIGIN e WHATSAPP_PHONE_NUMBER_ID. O identificador do número é apenas configuração; não habilita envio por si só.
+Variáveis não secretas: JUICY_AUTH_URL, CASTRO_SUPABASE_URL e ALLOWED_ORIGIN.
 
 Secrets necessários para o fluxo atual (via wrangler secret put, nunca no repositório):
 - CASTRO_SERVICE_ROLE_KEY: chave de servidor do projeto Castro Core.
 - TURNSTILE_SECRET_KEY: segredo de servidor do Turnstile.
 
-Não configurar WHATSAPP_TOKEN nesta etapa. O helper src/whatsapp.js permanece isolado e sem rota chamadora; o envio empresarial de WhatsApp foi adiado.
+WhatsApp empresarial está fora do escopo atual. O gateway não contém helper de envio pela Graph API nem configuração de token/phone_number_id.
 
 ## Rate limit
 

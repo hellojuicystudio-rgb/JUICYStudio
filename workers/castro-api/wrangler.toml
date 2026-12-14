@@ -7,9 +7,6 @@ compatibility_date = "2026-12-01"
 JUICY_AUTH_URL = "https://vjfluclagdpxhstiteyr.supabase.co/functions/v1/juicy-auth"
 CASTRO_SUPABASE_URL = "https://lwdjkyjnuciggnczfxac.supabase.co"
 ALLOWED_ORIGIN = "https://castro-bbq.vercel.app"
-# ID do número na WhatsApp Cloud API (não é segredo); integração permanece desativada.
-WHATSAPP_PHONE_NUMBER_ID = "1485463344653625"
-# Token: NÃO colocar aqui. A integração WhatsApp está fora do escopo atual.
 
 # Rate limit nativo aproximado por IP e por localidade Cloudflare.
 # namespace_id é um identificador inteiro único na conta, não um ID gerado pelo painel.

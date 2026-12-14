@@ -1,52 +1,58 @@
-# WhatsApp e integrações — decisão adiada
+# WhatsApp e integrações — decisão registrada, implementação adiada
 
-Status: **documentado para uma etapa futura; não implementar agora.**
+**Status:** requisito documentado para uma etapa futura. Não implementar nesta etapa.
+**Data:** 2026-12-14.
 
-Data da decisão: 2026-12-14.
+## 1. Solicitação pública da Castro BBQ
 
-## 1. Castro BBQ: solicitação pública
-
-O formulário público da Castro continua independente da conexão empresarial gerenciada pela JUICYStudio.
+O formulário público da Castro é independente da conexão empresarial gerenciada pela JUICYStudio.
 
 Fluxo desejado:
-1. A pessoa acessa a página de solicitação por um link público.
+1. A pessoa acessa a página pública por um link.
 2. Preenche os campos da solicitação.
-3. A página abre o WhatsApp do próprio visitante com uma mensagem previamente montada.
-4. O visitante revisa e envia a mensagem pelo aplicativo.
+3. A página abre o WhatsApp da própria pessoa com uma mensagem pré-preenchida.
+4. A pessoa revisa e confirma o envio dentro do WhatsApp.
 
-Esse fluxo usa um link de conversa do WhatsApp (por exemplo, `wa.me`). Não depende de uma sessão empresarial conectada no painel, nem da API key da JUICYStudio, nem de token privado da Meta no navegador. Abrir o link não envia a mensagem automaticamente: o visitante confirma o envio no WhatsApp.
+Esse fluxo usa um link de conversa, como `wa.me`. Abrir o link não envia a mensagem automaticamente. Não depende de sessão empresarial conectada no painel, da API key da JUICYStudio ou de token privado da Meta no navegador.
 
-O módulo público `frontend/src/modules/whatsapp/` deve permanecer restrito à criação e validação desses links.
+O módulo `frontend/src/modules/whatsapp/` deve permanecer restrito a criar e validar links públicos click-to-chat.
 
-## 2. JUICYStudio: central administrativa de integrações
+## 2. Central Integrações da JUICYStudio
 
-Em uma etapa posterior, a dashboard da JUICYStudio terá uma área própria **Integrações**, organizada por provedores e serviços. Exemplos previstos:
+Em etapa futura, a dashboard terá uma área própria **Integrações**, organizada em módulos independentes por provedor/serviço. Exemplos:
 - WhatsApp Business;
 - n8n;
-- webhooks e APIs;
-- outras integrações que venham a ser aprovadas.
+- webhooks;
+- APIs de terceiros;
+- outros serviços aprovados.
 
-A área deverá permitir que o proprietário ou a equipe autorizada configure integrações para cada cliente/projeto, acompanhe o estado da conexão e administre suas configurações.
+A área será usada pelo proprietário e pela equipe autorizada para configurar integrações por cliente/projeto, acompanhar estado da conexão e administrar configurações.
 
 ## 3. Conexão empresarial do WhatsApp
 
-A conexão gerenciada no painel é separada do link público da Castro.
+A experiência desejada é que o proprietário abra a área Integrações no painel da JUICYStudio e conecte o WhatsApp Business por um fluxo com **QR Code**.
 
-A direção preferida é usar os mecanismos oficiais da Meta para onboarding e autorização de contas empresariais, armazenando credenciais exclusivamente no backend e vinculando cada conexão ao cliente/projeto correto.
+Esse QR Code é um requisito de experiência desejada, mas a compatibilidade com os mecanismos oficiais da Meta ainda precisa ser pesquisada e confirmada antes da implementação.
 
-**QR Code não está decidido como requisito.** QR Code de pareamento do WhatsApp Web não deve ser tratado como equivalente ao onboarding oficial da Cloud API. Antes de implementar, verificar quais opções oficiais da Meta estão disponíveis para a experiência pretendida. Não adotar bibliotecas ou sessões não oficiais de WhatsApp Web como atalho.
+Regras:
+- Não tratar o link público `wa.me` como conexão empresarial.
+- Não assumir que o Embedded Signup oficial da Meta é o mesmo que pareamento por QR Code.
+- Não adotar bibliotecas/sessões não oficiais do WhatsApp Web como atalho sem uma decisão explícita sobre riscos e manutenção.
+- Se a Meta não oferecer oficialmente o fluxo de QR Code pretendido, apresentar a diferença e a alternativa antes de alterar o requisito.
+- Credenciais e tokens ficam exclusivamente no backend, isolados por cliente/projeto.
+- A API key interna da JUICYStudio não substitui nem representa o token da Meta.
 
-## 4. Separação de responsabilidades e segurança
+## 4. Arquitetura futura
 
-- O módulo público da Castro apenas prepara o link e a mensagem.
-- A central de Integrações pertence à dashboard administrativa da JUICYStudio.
-- A API oficial da Meta é usada pelo backend para operações empresariais autorizadas.
-- API keys da JUICYStudio, tokens da Meta e demais segredos nunca devem ser enviados ao frontend público.
-- Cada credencial deve ficar isolada por cliente/projeto, com autorização e controle de acesso no servidor.
-- A integração empresarial não deve ser acoplada ao formulário público da Castro.
+- `modules/integrations/`: contratos e registro dos módulos de integração.
+- `dashboard/Integrations`: interface para o proprietário/equipe autorizada.
+- Backend/Worker de integrações: OAuth/onboarding, persistência segura de credenciais, renovação e chamadas a provedores.
+- Cada conexão vinculada ao cliente/projeto correto, com autorização, auditoria e controles de acesso no servidor.
 
-## 5. Fora do escopo desta etapa
+Os nomes acima são direção arquitetural, não estrutura já implementada.
 
-Não criar agora a central de Integrações, não conectar contas empresariais, não configurar QR Code, não integrar automações e não publicar gateway de WhatsApp. Retomar somente depois de concluídas as prioridades atuais do projeto e mediante nova decisão de implementação.
+## 5. Fora do escopo atual
 
-Este documento registra a decisão arquitetural; não representa implementação nem conexão ativa.
+Não criar agora a central Integrações, não conectar contas empresariais, não implementar QR Code, não configurar n8n e não enviar mensagens empresariais pela Graph API.
+
+Apenas o fluxo público click-to-chat pode existir no site. Retomar a conexão empresarial quando as prioridades atuais estiverem concluídas e houver decisão técnica baseada na documentação oficial da Meta.
