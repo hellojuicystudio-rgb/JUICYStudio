@@ -125,6 +125,8 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 - [x] Criar recuperação para conta Auth v10 criada antes de uma resposta ambígua, mas ainda sem registro durável; a busca por e-mail é uma RPC interna concedida somente a `service_role`.
 - [x] Revalidar no pin o e-mail e os metadados de origem em `auth.users`, o projeto ativo e a validade do convite não consumido.
 - [x] Limitar grants de escrita em `profiles`: `anon` e `authenticated` não podem inserir/excluir/alterar a tabela inteira; `authenticated` recebe somente `UPDATE(display_name)`.
+- [x] Vincular a autorização do convite v10 ao mesmo `auth.uid()` do JWT e ao registro durável em estado `committed`; manter compatibilidade de convite consumido para contas v9.
+- [ ] Em staging, testar que claims v10 copiadas para outro usuário não liberam acesso a `profiles`/`projects`, enquanto o dono do registro e usuários v9 legados legítimos continuam funcionando.
 - [ ] Em staging, confirmar `information_schema.column_privileges` e provar que usuário autenticado não consegue alterar `role`, `email`, `project_id` ou `active`, mas consegue alterar apenas `display_name`.
 - [ ] Testar em staging a recuperação da conta órfã, a corrida entre retry e takeover e o caminho de limpeza após pin definitivamente recusado.
 - [x] Na migration proposta, reter `project_id`/`role` fora de `app_metadata` até o commit, exigir perfil ativo para leitura de `projects` e adicionar helper `jwt_invite_is_committed()` e exigir convite consumido nas policies de leitura de `projects`/`profiles` e atualização do próprio perfil; mudanças de RLS ainda não aplicadas.
