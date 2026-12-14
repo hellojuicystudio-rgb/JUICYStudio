@@ -117,9 +117,10 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 - [x] Manter verify_jwt = false sem alteração nesta revisão.
 - [x] Confirmar que juicy-auth v9 está ativa no Supabase e que `index.ts` corresponde byte a byte à versão da branch.
 - [x] Confirmar a existência das RPCs `reserve_team_invite`, `commit_team_invite` e `release_team_invite`, além das tabelas e controles de convite observados.
-- [ ] Conferir as assinaturas, retornos, grants e comportamento transacional dessas três RPCs contra o banco antes de qualquer republicação.
-- [ ] Corrigir a janela de autoridade do cadastro OTP e implementar recuperação reconciliável após resultado ambíguo de `commit_team_invite`.
-- [ ] Atualizar a documentação para refletir as RPCs realmente usadas; remover referências obsoletas a `consume_team_invite` quando não forem dependências do fluxo v9.
+- [x] Conferir por leitura as assinaturas, retornos e semântica de reserva/commit/liberação das três RPCs; [ ] confirmar os grants de execução antes de republicar.
+- [x] Corrigir a recuperação de resultado ambíguo do commit: metadados de reconciliação são gravados pelo servidor, tentativas repetidas verificam o estado persistido e a conta não é apagada/liberada quando o commit pode ter ocorrido.
+- [x] Atualizar README e checklist para refletir as RPCs realmente usadas e remover a dependência obsoleta de `consume_team_invite`.
+- [ ] Validar em ambiente de teste o cenário em que o lease de dois minutos expira e outra tentativa reserva o mesmo convite; esse caso ainda exige procedimento operacional se a reserva for substituída.
 - [ ] Criar baseline versionada e verificável das migrations/RPCs do banco Juice, sem aplicar SQL em produção nesta etapa.
 - [ ] Executar testes completos do fluxo OTP em ambiente de teste antes de qualquer republicação.
 - [ ] Avaliar a proteção contra senhas vazadas atualmente desabilitada e os avisos de desempenho das políticas RLS; qualquer alteração em produção exige aprovação separada.

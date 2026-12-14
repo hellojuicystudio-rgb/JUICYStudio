@@ -142,6 +142,32 @@ async function releaseInvite(
   return true;
 }
 
+// Confirma o consumo com repetição idempotente e reconcilia a resposta com o estado persistido.
+// Em resultado ambíguo, nunca apaga a conta nem libera a reserva: isso poderia desfazer
+// um cadastro cujo commit já ocorreu no banco.
+async function commitInvite(
+  db: ReturnType<typeof client>,
+  inviteId: string,
+  reservationId: string,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data, error } = await db.rpc("commit_team_invite", {
+      p_invite_id: inviteId,
+      p_reservation_id: reservationId,
+    });
+    if (!error && data === true) return true;
+  }
+
+  const { data: invite, error: readError } = await db.from("team_invites")
+    .select("used_at,consumed_by,reservation_id")
+    .eq("id", inviteId)
+    .maybeSingle();
+
+  return !readError && Boolean(
+    invite?.used_at && invite.consumed_by === reservationId
+  );
+}
+
 // Apaga a conta criada por esta operação e informa se a exclusão foi confirmada.
 async function rollbackUser(db: ReturnType<typeof client>, userId: string): Promise<boolean> {
   const { error } = await db.auth.admin.deleteUser(userId);
@@ -200,11 +226,34 @@ Deno.serve(async (req: Request) => {
       if (!validName(displayName)) return json({ error: "INVALID_NAME" }, 400);
       if (!validPassword(password)) return json({ error: "PASSWORD_TOO_WEAK" }, 400);
 
-      // Verifica duplicidade antes de reservar o convite.
+      // Se uma tentativa anterior chegou a criar usuário/perfil, reconcilia o commit
+      // usando metadados de servidor gravados na criação. Nunca trata um usuário comum
+      // como cadastro pendente nem permite que o cliente forneça esses identificadores.
       const { data: existing, error: existingError } = await db.from("profiles")
-        .select("id").eq("email", email).maybeSingle();
+        .select("id,project_id,role").eq("email", email).maybeSingle();
       if (existingError) return json({ error: "EMAIL_CHECK_FAILED" }, 500);
-      if (existing) return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
+      if (existing) {
+        const { data: authRecord, error: authRecordError } = await db.auth.admin.getUserById(existing.id);
+        const metadata = authRecord?.user?.app_metadata ?? {};
+        const isPendingRegistration =
+          !authRecordError &&
+          authRecord?.user?.email?.toLowerCase() === email &&
+          metadata.registration_flow === "juicy-auth-otp-v9" &&
+          typeof metadata.invite_id === "string" &&
+          typeof metadata.invite_reservation_id === "string" &&
+          metadata.project_id === existing.project_id &&
+          metadata.role === existing.role;
+
+        if (!isPendingRegistration) return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
+
+        const recovered = await commitInvite(db, metadata.invite_id, metadata.invite_reservation_id);
+        if (!recovered) return json({ error: "REGISTRATION_PENDING" }, 503);
+        try {
+          return json(await loginWithPassword(db, email, password), 200);
+        } catch {
+          return json({ error: "INVALID_CREDENTIALS" }, 401);
+        }
+      }
 
       // Cada tentativa recebe um identificador próprio. A reserva é atômica no Postgres.
       const reservationId = crypto.randomUUID();
@@ -230,7 +279,13 @@ Deno.serve(async (req: Request) => {
         email,
         password,
         email_confirm: true,
-        app_metadata: { project_id: invite.project_id, role: invite.role },
+        app_metadata: {
+          project_id: invite.project_id,
+          role: invite.role,
+          registration_flow: "juicy-auth-otp-v9",
+          invite_id: invite.invite_id,
+          invite_reservation_id: reservationId,
+        },
         user_metadata: { display_name: displayName },
       });
       if (createError || !created.user) {
@@ -270,28 +325,10 @@ Deno.serve(async (req: Request) => {
       }
 
       // Consome o convite apenas depois de usuário, perfil e sessão estarem prontos.
-      // O RPC é idempotente: uma repetição da mesma tentativa confirma o mesmo commit.
-      let committed = false;
-      const firstCommit = await db.rpc("commit_team_invite", {
-        p_invite_id: invite.invite_id,
-        p_reservation_id: reservationId,
-      });
-      if (!firstCommit.error && firstCommit.data === true) {
-        committed = true;
-      } else {
-        const retryCommit = await db.rpc("commit_team_invite", {
-          p_invite_id: invite.invite_id,
-          p_reservation_id: reservationId,
-        });
-        committed = !retryCommit.error && retryCommit.data === true;
-      }
-
-      if (!committed) {
-        if (await rollbackUser(db, created.user.id)) {
-          await releaseInvite(db, invite.invite_id, reservationId);
-        }
-        return json({ error: "INVITE_COMMIT_FAILED" }, 500);
-      }
+      // Se a resposta do Postgres for ambígua, preserva a conta e a reserva para
+      // reconciliação segura numa nova tentativa com o mesmo e-mail/OTP.
+      const committed = await commitInvite(db, invite.invite_id, reservationId);
+      if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
 
       return json(loginResult, 201);
     }

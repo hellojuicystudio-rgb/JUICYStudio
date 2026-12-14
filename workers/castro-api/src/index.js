@@ -45,12 +45,6 @@ async function castro(env, method, path, body, prefer = 'return=representation')
   return prefer === 'return=minimal' ? null : r.json();
 }
 
-async function audit(env, actor, action, entityType, entityId, details = {}) {
-  await castro(env, 'POST', 'castro_audit_log', {
-    actor_subject: actor, action, entity_type: entityType, entity_id: String(entityId), details,
-  }, 'return=minimal');
-}
-
 // Confirma o dono: sessão válida no juicy-auth + linha ativa com papel owner em castro_team_members.
 async function requireOwner(request, env) {
   const auth = request.headers.get('authorization') || '';
@@ -125,16 +119,28 @@ export default {
           if (action === 'status') {
             const { status, error } = validateStatus(body);
             if (error) return json({ error }, 400, cors);
-            const updated = await castro(env, 'PATCH', `castro_quote_requests?id=eq.${id}`, { status, updated_at: new Date().toISOString() });
-            if (!Array.isArray(updated) || updated.length === 0) return json({ error: 'Pedido não encontrado' }, 404, cors);
-            await audit(env, actor, 'quote.status', 'quote_request', id, { status });
+            const committed = await castro(env, 'POST', 'rpc/admin_update_quote_and_audit', {
+              p_quote_id: id,
+              p_actor_subject: actor,
+              p_action: 'status',
+              p_status: status,
+              p_quoted_value: null,
+              p_observations: null,
+            });
+            if (committed !== true) return json({ error: 'Pedido não encontrado' }, 404, cors);
             return json({ success: true }, 200, cors);
           }
           const { value, observations, error } = validateBudget(body);
           if (error) return json({ error }, 400, cors);
-          const updated = await castro(env, 'PATCH', `castro_quote_requests?id=eq.${id}`, { quoted_value: value, observations, updated_at: new Date().toISOString() });
-          if (!Array.isArray(updated) || updated.length === 0) return json({ error: 'Pedido não encontrado' }, 404, cors);
-          await audit(env, actor, 'quote.budget', 'quote_request', id, { has_value: value !== null });
+          const committed = await castro(env, 'POST', 'rpc/admin_update_quote_and_audit', {
+            p_quote_id: id,
+            p_actor_subject: actor,
+            p_action: 'budget',
+            p_status: null,
+            p_quoted_value: value,
+            p_observations: observations,
+          });
+          if (committed !== true) return json({ error: 'Pedido não encontrado' }, 404, cors);
           return json({ success: true }, 200, cors);
         }
         return json({ error: 'Not found' }, 404, cors);

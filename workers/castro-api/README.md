@@ -2,7 +2,7 @@
 
 Gateway entre o site da Castro BBQ, o painel de gestão da JUICYStudio e o banco do projeto Supabase Castro BBQ Core. É o único componente desta arquitetura com acesso à service_role da Castro, sempre em secret.
 
-Status: **não publicado**. Testes unitários em atualização; integração com o formulário público e deploy continuam pendentes. As rotas administrativas verificam a linha alterada antes de auditar, mas update + audit ainda não são atômicos; isso permanece bloqueado até validar uma RPC transacional com o schema real.
+Status: **não publicado**. A atualização administrativa agora chama a RPC transacional `admin_update_quote_and_audit`, proposta em `supabase/migrations-castro/20261214230000_admin_quote_update_with_audit.sql`. A função atualiza o pedido e grava a auditoria na mesma transação; se a RPC retornar falso, o Worker responde 404. A migration é apenas código versionado: não foi aplicada ao banco remoto. Testes de integração e deploy continuam pendentes.
 
 ## Endpoints
 
@@ -87,6 +87,10 @@ Referência oficial: https://developers.cloudflare.com/workers/runtime-apis/bind
 ## Observabilidade
 
 O Worker está configurado para enviar logs de invocação e traces para a observabilidade da Cloudflare quando for publicado. Os logs da aplicação registram somente códigos técnicos, sem conteúdo dos pedidos.
+
+## Auditoria transacional
+
+As rotas administrativas usam `POST /rest/v1/rpc/admin_update_quote_and_audit`. A RPC aceita as ações `status` e `budget`, atualiza `castro_quote_requests` e insere o evento em `castro_audit_log` na mesma transação PostgreSQL. Ela usa `SECURITY INVOKER`; a migration revoga execução de `PUBLIC`, `anon` e `authenticated` e concede execução somente a `service_role`. A assinatura e os campos foram conferidos contra o schema remoto por consultas somente de leitura. A migration ainda precisa ser aplicada e validada em ambiente de teste antes de qualquer publicação.
 
 ## Testes
 
