@@ -59,3 +59,5 @@ jobs:
           deno-version: v2.x
       - name: Type-check juicy-auth
         run: deno check supabase/functions/juicy-auth/index.ts
+      - name: Test OTP request security guards
+        run: deno test supabase/functions/juicy-auth/tests/guards_test.ts
