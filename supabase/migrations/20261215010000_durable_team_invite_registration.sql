@@ -1,0 +1,169 @@
+-- Durable OTP registration pinning.
+-- Apply only after validating this migration in a disposable/staging Supabase project.
+-- This file is intentionally not applied to any remote database by this change.
+
+create table if not exists public.team_invite_registrations (
+  invite_id uuid primary key references public.team_invites(id) on delete cascade,
+  reservation_id uuid not null unique,
+  user_id uuid not null unique references auth.users(id) on delete cascade,
+  email text not null unique,
+  state text not null default 'pending'
+    check (state in ('pending', 'committed')),
+  created_at timestamptz not null default pg_catalog.now(),
+  updated_at timestamptz not null default pg_catalog.now()
+);
+
+alter table public.team_invite_registrations enable row level security;
+revoke all on table public.team_invite_registrations from public, anon, authenticated;
+grant select, insert, update, delete on table public.team_invite_registrations to service_role;
+
+create or replace function public.pin_team_invite_registration(
+  p_invite_id uuid,
+  p_reservation_id uuid,
+  p_user_id uuid,
+  p_email text
+) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if p_invite_id is null or p_reservation_id is null or p_user_id is null
+     or p_email is null or pg_catalog.length(pg_catalog.trim(p_email)) = 0 then
+    return false;
+  end if;
+
+  insert into public.team_invite_registrations(invite_id, reservation_id, user_id, email)
+  select i.id, p_reservation_id, p_user_id, pg_catalog.lower(pg_catalog.trim(p_email))
+    from public.team_invites i
+   where i.id = p_invite_id
+     and i.reservation_id = p_reservation_id
+     and i.used_at is null
+  on conflict (invite_id) do nothing;
+
+  return exists (
+    select 1
+      from public.team_invite_registrations r
+     where r.invite_id = p_invite_id
+       and r.reservation_id = p_reservation_id
+       and r.user_id = p_user_id
+       and r.email = pg_catalog.lower(pg_catalog.trim(p_email))
+  );
+end;
+$function$;
+
+create or replace function public.reserve_team_invite(
+  p_code_hash text,
+  p_reservation_id uuid
+) returns table(invite_id uuid, project_id uuid, role text)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if p_reservation_id is null or p_code_hash is null or pg_catalog.length(p_code_hash) <> 64 then
+    return;
+  end if;
+
+  return query
+  update public.team_invites i
+     set reservation_id = p_reservation_id,
+         reserved_at = pg_catalog.now()
+   where i.code_hash = p_code_hash
+     and i.used_at is null
+     and i.expires_at > pg_catalog.now()
+     and not exists (
+       select 1 from public.team_invite_registrations r
+        where r.invite_id = i.id
+     )
+     and (
+       i.reservation_id = p_reservation_id
+       or i.reservation_id is null
+       or i.reserved_at < pg_catalog.now() - interval '2 minutes'
+     )
+  returning i.id, i.project_id, i.role;
+end;
+$function$;
+
+create or replace function public.commit_team_invite(
+  p_invite_id uuid,
+  p_reservation_id uuid
+) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_rows integer;
+begin
+  if p_invite_id is null or p_reservation_id is null then
+    return false;
+  end if;
+
+  if exists (
+    select 1 from public.team_invites i
+     where i.id = p_invite_id
+       and i.used_at is not null
+       and i.consumed_by = p_reservation_id
+  ) then
+    update public.team_invite_registrations
+       set state = 'committed', updated_at = pg_catalog.now()
+     where invite_id = p_invite_id and reservation_id = p_reservation_id;
+    return true;
+  end if;
+
+  update public.team_invites i
+     set used_at = pg_catalog.now(),
+         consumed_by = p_reservation_id,
+         reservation_id = null,
+         reserved_at = null
+   where i.id = p_invite_id
+     and i.reservation_id = p_reservation_id
+     and i.used_at is null;
+
+  get diagnostics v_rows = row_count;
+  if v_rows = 1 then
+    update public.team_invite_registrations
+       set state = 'committed', updated_at = pg_catalog.now()
+     where invite_id = p_invite_id and reservation_id = p_reservation_id;
+  end if;
+  return v_rows = 1;
+end;
+$function$;
+
+create or replace function public.release_team_invite(
+  p_invite_id uuid,
+  p_reservation_id uuid
+) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_rows integer;
+begin
+  update public.team_invites i
+     set reservation_id = null,
+         reserved_at = null
+   where i.id = p_invite_id
+     and i.reservation_id = p_reservation_id
+     and i.used_at is null
+     and not exists (
+       select 1 from public.team_invite_registrations r
+        where r.invite_id = i.id
+     );
+
+  get diagnostics v_rows = row_count;
+  return v_rows = 1;
+end;
+$function$;
+
+revoke all on function public.pin_team_invite_registration(uuid, uuid, uuid, text) from public, anon, authenticated;
+revoke all on function public.reserve_team_invite(text, uuid) from public, anon, authenticated;
+revoke all on function public.commit_team_invite(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.release_team_invite(uuid, uuid) from public, anon, authenticated;
+
+grant execute on function public.pin_team_invite_registration(uuid, uuid, uuid, text) to service_role;
+grant execute on function public.reserve_team_invite(text, uuid) to service_role;
+grant execute on function public.commit_team_invite(uuid, uuid) to service_role;
+grant execute on function public.release_team_invite(uuid, uuid) to service_role;
