@@ -1,0 +1,281 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
+  JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}").default;
+
+if (!SUPABASE_URL || !SERVICE_KEY) throw new Error("SUPABASE_SERVER_CONFIG_MISSING");
+
+// Validade do convite (segundos). Deve ser igual ao padrão de team_invites.expires_at no banco.
+const INVITE_TTL_SECONDS = 60;
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+
+const client = () => createClient(SUPABASE_URL, SERVICE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+});
+
+async function sha256(value: string) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(bytes)].map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
+function validEmail(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+function validPassword(value: unknown): value is string {
+  return typeof value === "string" && value.length >= 12 && value.length <= 128;
+}
+function validName(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length >= 2 && value.trim().length <= 120;
+}
+function validCode(value: unknown): value is string {
+  return typeof value === "string" && /^\d{6}$/.test(value);
+}
+function randomOtp() {
+  const n = new Uint32Array(1);
+  crypto.getRandomValues(n);
+  return String(100000 + (n[0] % 900000));
+}
+async function limited(db: ReturnType<typeof client>, req: Request, action: string, subject: string) {
+  const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const checks = [
+    { key: await sha256(`${action}:${ip}:global`), max: 20 },
+    { key: await sha256(`${action}:${ip}:${subject.toLowerCase().slice(0, 160)}`), max: action === "identify" || action === "register" || action === "otp" ? 8 : 10 },
+  ];
+  // Palpites de OTP: teto global entre todos os IPs
+  if (action === "otp") checks.push({ key: await sha256("otp:all"), max: 100 });
+  for (const check of checks) {
+    const { data, error } = await db.rpc("check_auth_rate_limit", {
+      p_bucket_key: check.key,
+      p_max_attempts: check.max,
+      p_window_seconds: 60,
+    });
+    if (error || data !== true) throw Object.assign(new Error("RATE_LIMITED"), { status: 429 });
+  }
+}
+async function readBody(req: Request) {
+  const length = Number(req.headers.get("content-length") ?? 0);
+  if (length > 16384) throw Object.assign(new Error("PAYLOAD_TOO_LARGE"), { status: 413 });
+  try {
+    const value = await req.json();
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
+    return value as Record<string, unknown>;
+  } catch {
+    throw Object.assign(new Error("INVALID_JSON"), { status: 400 });
+  }
+}
+function bearer(req: Request) {
+  const header = req.headers.get("authorization") ?? "";
+  if (!header.startsWith("Bearer ")) throw Object.assign(new Error("UNAUTHORIZED"), { status: 401 });
+  return header.slice(7);
+}
+async function getProfile(db: ReturnType<typeof client>, token: string) {
+  const { data: authData, error: authError } = await db.auth.getUser(token);
+  if (authError || !authData.user) throw Object.assign(new Error("UNAUTHORIZED"), { status: 401 });
+  const { data: profile, error } = await db.from("profiles")
+    .select("id,project_id,display_name,user_code,role,email,active")
+    .eq("id", authData.user.id).maybeSingle();
+  if (error || !profile || !profile.active) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { status: 403 });
+  return { user: authData.user, profile };
+}
+async function resolveIdentifier(db: ReturnType<typeof client>, raw: unknown) {
+  if (typeof raw !== "string" || raw.trim().length < 2 || raw.length > 254) return null;
+  const value = raw.trim();
+  let query = db.from("profiles").select("id,email,display_name,user_code,role,project_id,active");
+  if (value.includes("@")) {
+    query = query.eq("email", value.toLowerCase());
+  } else if (/^JS-\d{3,}$/i.test(value)) {
+    query = query.eq("user_code", value.toUpperCase());
+  } else if (value.length === 36 && value[8] === "-" && value[13] === "-" && value[18] === "-" && value[23] === "-") {
+    query = query.eq("id", value);
+  } else {
+    query = query.ilike("display_name", value.replace(/[\\%_]/g, "\\$&"));
+  }
+  const { data, error } = await query.eq("active", true).limit(2);
+  if (error || !data?.length) return null;
+  if (data.length > 1) throw Object.assign(new Error("IDENTIFIER_AMBIGUOUS"), { status: 409 });
+  return data[0];
+}
+
+async function loginWithPassword(db: ReturnType<typeof client>, email: string, password: string) {
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
+  if (error || !data.session || !data.user) throw Object.assign(new Error("INVALID_CREDENTIALS"), { status: 401 });
+  const { data: profile } = await db.from("profiles")
+    .select("display_name,role,project_id,user_code,email")
+    .eq("id", data.user.id).eq("active", true).maybeSingle();
+  if (!profile) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { status: 403 });
+  return {
+    session: data.session,
+    user: { id: data.user.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
+  };
+}
+
+// Devolve o convite pelo ID, só se ele estiver consumido.
+async function restoreInvite(db: ReturnType<typeof client>, inviteId: string) {
+  const { error } = await db.from("team_invites")
+    .update({ used_at: null, expires_at: new Date(Date.now() + INVITE_TTL_SECONDS * 1000).toISOString() })
+    .eq("id", inviteId)
+    .not("used_at", "is", null);
+  if (error) console.error("RESTORE_INVITE_FAILED", inviteId);
+}
+
+// Apaga a conta criada pela operação e informa se funcionou.
+async function rollbackUser(db: ReturnType<typeof client>, userId: string): Promise<boolean> {
+  const { error } = await db.auth.admin.deleteUser(userId);
+  if (error) { console.error("ROLLBACK_USER_FAILED", userId); return false; }
+  return true;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  const url = new URL(req.url);
+  const path = url.pathname;
+  const db = client();
+  try {
+    if (req.method === "POST" && path.endsWith("/api/auth/identify")) {
+      const body = await readBody(req);
+      const identifier = typeof body.identifier === "string" ? body.identifier.trim() : (typeof body.value === "string" ? body.value.trim() : "");
+      await limited(db, req, validCode(identifier) ? "otp" : "identify", validCode(identifier) ? "otp" : identifier || "empty");
+      if (validCode(identifier)) {
+        const codeHash = await sha256(identifier);
+        const { data: invite, error } = await db.from("team_invites")
+          .select("project_id,role").eq("code_hash", codeHash).is("used_at", null)
+          .gt("expires_at", new Date().toISOString()).maybeSingle();
+        if (error || !invite) return json({ error: "OTP_INVALID_OR_EXPIRED" }, 400);
+        const { data: project } = await db.from("projects").select("name,active").eq("id", invite.project_id).maybeSingle();
+        if (!project?.active) return json({ error: "PROJECT_INACTIVE" }, 403);
+        return json({ mode: "otp_register", team: project.name, role: invite.role });
+      }
+      const profile = await resolveIdentifier(db, identifier);
+      if (!profile) return json({ error: "IDENTIFIER_NOT_FOUND" }, 404);
+      return json({ mode: "login", role: profile.role, name: profile.display_name });
+    }
+
+    if (req.method === "POST" && path.endsWith("/api/auth/login")) {
+      const body = await readBody(req);
+      const identifier = typeof body.identifier === "string" ? body.identifier : (typeof body.value === "string" ? body.value : body.email);
+      const password = body.password;
+      await limited(db, req, "login", typeof identifier === "string" ? identifier : "unknown");
+      if (typeof password !== "string" || password.length > 128) return json({ error: "INVALID_CREDENTIALS" }, 401);
+      const profile = await resolveIdentifier(db, identifier);
+      if (!profile) return json({ error: "INVALID_CREDENTIALS" }, 401);
+      return json(await loginWithPassword(db, profile.email, password));
+    }
+
+    if (req.method === "POST" && path.endsWith("/api/auth/register-otp")) {
+      const body = await readBody(req);
+      const code = body.code;
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const displayName = typeof body.name === "string" ? body.name.trim() : (typeof body.display_name === "string" ? body.display_name.trim() : email.split("@")[0].replace(/[._-]+/g, " "));
+      const password = body.password;
+      await limited(db, req, "otp", "otp");
+      if (!validCode(code)) return json({ error: "OTP_INVALID_OR_EXPIRED" }, 400);
+      if (!validEmail(email)) return json({ error: "INVALID_EMAIL" }, 400);
+      if (!validName(displayName)) return json({ error: "INVALID_NAME" }, 400);
+      if (!validPassword(password)) return json({ error: "PASSWORD_TOO_WEAK" }, 400);
+
+      const { data: existing, error: existingError } = await db.from("profiles")
+        .select("id").eq("email", email).maybeSingle();
+      if (existingError) return json({ error: "EMAIL_CHECK_FAILED" }, 500);
+      if (existing) return json({ error: "EMAIL_ALREADY_REGISTERED" }, 409);
+
+      const { data: consumed, error: consumeError } = await db.rpc("consume_team_invite", {
+        p_code_hash: await sha256(code),
+      });
+      const invite = Array.isArray(consumed) ? consumed[0] : consumed;
+      if (consumeError || !invite) return json({ error: "OTP_INVALID_OR_EXPIRED" }, 400);
+
+      const { data: project } = await db.from("projects").select("id,active").eq("id", invite.project_id).maybeSingle();
+      if (!project?.active) {
+        await restoreInvite(db, invite.invite_id);
+        return json({ error: "PROJECT_INACTIVE" }, 403);
+      }
+
+      const { data: created, error: createError } = await db.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        app_metadata: { project_id: invite.project_id, role: invite.role },
+        user_metadata: { display_name: displayName },
+      });
+      if (createError || !created.user) {
+        // nenhuma conta foi criada, então é seguro devolver o convite
+        await restoreInvite(db, invite.invite_id);
+        return json({ error: createError?.message?.toLowerCase().includes("already") ? "EMAIL_ALREADY_REGISTERED" : "ACCOUNT_CREATION_FAILED" }, 409);
+      }
+
+      const { error: profileError } = await db.rpc("create_profile_for_user", {
+        p_user_id: created.user.id,
+        p_project_id: invite.project_id,
+        p_display_name: displayName,
+        p_email: email,
+        p_role: invite.role,
+      });
+      if (profileError) {
+        // só reabre o convite se a conta parcial foi mesmo apagada
+        if (await rollbackUser(db, created.user.id)) await restoreInvite(db, invite.invite_id);
+        return json({ error: "PROFILE_CREATION_FAILED" }, 500);
+      }
+      try {
+        return json(await loginWithPassword(db, email, password), 201);
+      } catch {
+        if (await rollbackUser(db, created.user.id)) await restoreInvite(db, invite.invite_id);
+        return json({ error: "SESSION_CREATION_FAILED" }, 500);
+      }
+    }
+
+    if (req.method === "POST" && path.endsWith("/api/invites/generate")) {
+      const { profile } = await getProfile(db, bearer(req));
+      if (!["developer", "administrador", "parceiro"].includes(profile.role)) return json({ error: "FORBIDDEN" }, 403);
+      await limited(db, req, "invite", profile.id);
+      const body = await readBody(req);
+      const requestedRole = body.role;
+      const inviteRole = requestedRole === "developer" ? "developer" : requestedRole === "parceiro" ? "parceiro" : "membro";
+      if (inviteRole === "developer" && !["developer", "administrador"].includes(profile.role)) return json({ error: "FORBIDDEN" }, 403);
+      if (profile.role === "parceiro" && inviteRole !== "membro") return json({ error: "FORBIDDEN" }, 403);
+      const otp = randomOtp();
+      const { data: project } = await db.from("projects").select("name,active").eq("id", profile.project_id).maybeSingle();
+      if (!project?.active) return json({ error: "PROJECT_INACTIVE" }, 403);
+      const { error } = await db.from("team_invites").insert({
+        project_id: profile.project_id,
+        role: inviteRole,
+        code_hash: await sha256(otp),
+        created_by: profile.id,
+      });
+      if (error) return json({ error: "INVITE_CREATE_FAILED" }, 500);
+      return json({ code: otp, role: inviteRole, team: project.name, expires_in: INVITE_TTL_SECONDS }, 201);
+    }
+
+    if (req.method === "GET" && path.endsWith("/api/auth/me")) {
+      const { profile, user } = await getProfile(db, bearer(req));
+      return json({ user: { id: user.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code } });
+    }
+
+    if (req.method === "POST" && path.endsWith("/api/auth/refresh")) {
+      const body = await readBody(req);
+      if (typeof body.refreshToken !== "string") return json({ error: "INVALID_REFRESH_TOKEN" }, 400);
+      const { data, error } = await db.auth.refreshSession({ refresh_token: body.refreshToken });
+      if (error || !data.session) return json({ error: "INVALID_REFRESH_TOKEN" }, 401);
+      return json({ session: data.session });
+    }
+
+    return json({ error: "NOT_FOUND" }, 404);
+  } catch (error) {
+    const status = Number((error as { status?: number }).status) || 500;
+    const message = status >= 500 ? "INTERNAL_ERROR" : (error as Error).message;
+    const res = json({ error: message }, status);
+    if (status === 429) res.headers.set("Retry-After", "60");
+    return res;
+  }
+});

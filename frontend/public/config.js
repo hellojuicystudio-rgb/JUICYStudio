@@ -1,0 +1,1 @@
+window.JUICY_CONFIG={supabaseUrl:'https://vjfluclagdpxhstiteyr.supabase.co',publishableKey:'sb_publishable_BA8aNz6NsGDFzCCzLe33iw_psDGHmtH',authApi:'https://vjfluclagdpxhstiteyr.supabase.co/functions/v1/juicy-auth'};
