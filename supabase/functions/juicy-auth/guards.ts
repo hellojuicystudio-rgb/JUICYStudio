@@ -31,7 +31,7 @@ export async function readBoundedJsonBody(
       chunks.push(value);
     }
   } catch (error) {
-    if ((error as { status?: number }).status === 413) throw error;
+    if ((error as { status?: number } | null)?.status === 413) throw error;
     throw Object.assign(new Error("INVALID_JSON"), { status: 400 });
   }
 
