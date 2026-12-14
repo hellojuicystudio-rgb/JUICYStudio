@@ -34,15 +34,17 @@ Este documento registra o que foi inspecionado, corrigido, testado e o que ainda
 - [x] Adicionar testes unitários de hostname Turnstile, falha fechada e limite real de bytes.
 - [x] Fazer logs de erro estruturados sem registrar dados do cliente.
 - [x] Validar datas de calendário de forma estrita e rejeitar e-mails acima de 254 caracteres sem truncamento silencioso.
-- [ ] Aguardar execução do novo workflow no GitHub Actions e registrar o resultado real.
-- [ ] Revisar qualquer falha do workflow antes de considerar esta PR pronta.
+- [x] Executar o workflow de qualidade no GitHub Actions: lint, testes, build, verificação de assets, testes do Worker e Wrangler dry-run passaram no evento push.
+- [x] Revisar os resultados do workflow push: nenhum job falhou.
+- [ ] Aguardar a conclusão da execução duplicada do workflow no evento pull_request e confirmar todos os checks da PR.
 
 ## 3. Estado conhecido da branch e da PR
 
 - [x] PR #2 aberta e não mesclada na última inspeção.
-- [x] HEAD atual após correção de datas/e-mails: 29f2a5e20a5c1ed94880872151fd8e6504855786.
+- [x] Último commit de código: 29f2a5e20a5c1ed94880872151fd8e6504855786; checklist e documentação atualizados depois.
+- [x] Workflow de qualidade completo com sucesso no evento push do commit 7e0bd36231d164b4e8c8e9842d84ec448741669a.
 - [x] Incorporar a main na branch de trabalho por merge commit, sem reescrever histórico e sem force push (merge commit 4ee61077403695857b11cca0ce735b89b4dcc9da).
-- [x] Confirmar que a comparação da PR mostra 14 commits à frente e 0 commits atrás.
+- [x] Confirmar que a comparação da PR mostra 16 commits à frente e 0 commits atrás.
 - [ ] Confirmar que todos os checks obrigatórios da PR terminam em sucesso.
 - [ ] Reexecutar CodeRabbit/CodeRabbit Verify no HEAD atual. O comentário de Verify visível na PR referencia o repositório antigo juicystudio e o commit e2b04c2; não deve ser tratado como prova de validação do HEAD atual deste repositório.
 
@@ -50,7 +52,7 @@ Este documento registra o que foi inspecionado, corrigido, testado e o que ainda
 
 - [x] Confirmar que o catálogo usa o módulo castro-data e leitura pública com chave publicável.
 - [x] Corrigir o empacotamento da página /castro.html no build de produção.
-- [ ] Confirmar no Actions que npm ci, lint, testes, build e verify:build passam.
+- [x] Confirmar no Actions que npm ci, lint, testes, build e verify:build passam no evento push do HEAD de documentação.
 - [ ] Fazer smoke test visual da página /castro.html em preview, com cardápio publicado.
 - [x] Adicionar testes unitários para renderização segura, estado vazio, indisponibilidade e aria-busy do catálogo.
 - [x] Adicionar testes de datas impossíveis e limite de tamanho do e-mail no Worker.
@@ -70,7 +72,7 @@ Este documento registra o que foi inspecionado, corrigido, testado e o que ainda
 - [x] Registrar falhas com logs JSON sem conteúdo de solicitação ou dados pessoais.
 - [x] Adicionar validação Wrangler --dry-run ao workflow; ela não faz deploy.
 - [x] Configurar logs e traces para a futura publicação.
-- [ ] Confirmar no Actions que os testes do Worker e o Wrangler dry-run passam.
+- [x] Confirmar no Actions que os testes do Worker e o Wrangler dry-run passam no evento push do HEAD de documentação.
 - [ ] Confirmar que CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID existem nos GitHub Actions secrets do repositório; nunca registrar seus valores.
 - [ ] Confirmar que o token Cloudflare tem somente as permissões necessárias para o deploy pretendido.
 - [ ] Confirmar que CASTRO_SERVICE_ROLE_KEY está cadastrado como secret do Worker.
@@ -118,7 +120,7 @@ Este documento registra o que foi inspecionado, corrigido, testado e o que ainda
 
 ## 9. Ordem segura para concluir
 
-1. [ ] Aguardar e corrigir o workflow de qualidade até todos os jobs passarem.
+1. [x] Workflow de qualidade passou no evento push; aguardar somente a execução pull_request duplicada.
 2. [x] Sincronizar a branch com main e confirmar 0 commits atrás.
 3. [ ] Revisar o diff final e o relatório de segurança.
 4. [ ] Fazer as verificações somente de leitura nos dois projetos Supabase.
