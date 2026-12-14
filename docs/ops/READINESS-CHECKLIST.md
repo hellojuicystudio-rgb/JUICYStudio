@@ -120,6 +120,11 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 - [x] Conferir por leitura as assinaturas, retornos e semântica de reserva/commit/liberação das três RPCs; [ ] confirmar os grants de execução antes de republicar.
 - [x] Na proposta v10, exigir prova de senha antes do commit, isolar o cliente de autenticação do cliente service-role e não apagar contas após o pin durável.
 - [x] Na proposta v10, adicionar registro durável `team_invite_registrations`, serializar pin/takeover com lock da linha do convite e bloquear login, refresh e `/api/auth/me` enquanto o convite não estiver confirmado.
+- [x] Fazer `inviteIsCommitted` falhar fechado quando uma conta marcada como OTP v9/v10 tiver claims de convite ausentes ou inválidas.
+- [x] Aplicar limite de 16 KiB ao corpo por leitura em streaming, inclusive quando a requisição não envia `Content-Length`.
+- [x] Criar recuperação para conta Auth v10 criada antes de uma resposta ambígua, mas ainda sem registro durável; a busca por e-mail é uma RPC interna concedida somente a `service_role`.
+- [x] Revalidar no pin o e-mail e os metadados de origem em `auth.users`, o projeto ativo e a validade do convite não consumido.
+- [ ] Testar em staging a recuperação da conta órfã, a corrida entre retry e takeover e o caminho de limpeza após pin definitivamente recusado.
 - [x] Na migration proposta, reter `project_id`/`role` fora de `app_metadata` até o commit, exigir perfil ativo para leitura de `projects` e adicionar helper `jwt_invite_is_committed()` e exigir convite consumido nas policies de leitura de `projects`/`profiles` e atualização do próprio perfil; mudanças de RLS ainda não aplicadas.
 - [ ] Aplicar e testar a migration v10 em staging, incluindo corridas de pin/takeover, commit ambíguo, falha de perfil, senha incorreta, login/refresh pendente e regressão das policies de leitura/edição.
 - [x] Atualizar README e checklist para refletir as RPCs realmente usadas e remover a dependência obsoleta de `consume_team_invite`.
