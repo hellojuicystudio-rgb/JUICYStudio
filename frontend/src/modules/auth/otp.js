@@ -1,6 +1,6 @@
 import { juicyAuth } from '../../lib/api.js';
 import { enterCodeSlotsMode } from './code-slots.js';
-import { PASS_CREATE_TEXT, PASS_IDLE_TEXT } from './constants.js';
+import { PASS_CREATE_TEXT, PASS_IDLE_TEXT, PASS_RESUME_TEXT } from './constants.js';
 import { brandStage, otpEmailExpand, otpEmailInput, passwordHintText, passwordInput, submitBtnText } from './dom.js';
 import { clearInputError, swapHintText } from './hints.js';
 import { rotateIdentityBanner } from './identity.js';
@@ -16,9 +16,9 @@ export function setOtpRegistrationMode(invite) {
     void passWrap.offsetWidth;
     passWrap.classList.add('is-liquid-split');
     brandStage.classList.add('is-otp-mode');
-    submitBtnText.textContent = 'Concluir cadastro';
+    submitBtnText.textContent = invite?.resume ? 'Retomar cadastro' : 'Concluir cadastro';
     if (!state.passErrorActive && passwordInput.value.length === 0) {
-      swapHintText(passwordHintText, PASS_CREATE_TEXT, false);
+      swapHintText(passwordHintText, invite?.resume ? PASS_RESUME_TEXT : PASS_CREATE_TEXT, false);
     }
   } else if (wasActive) {
     otpEmailExpand.classList.remove('otp-open');
@@ -39,8 +39,8 @@ export async function verifyOtpCodeAndAnimate(code) {
     setOtpRegistrationMode({ team: d.team, role: d.role });
     enterCodeSlotsMode(code, 'success');
     rotateIdentityBanner(
-      'otp:' + d.team,
-      '<span>Novo membro da</span><span class="font-medium text-[#BED2C3]">' + d.team + '</span>'
+      'otp:' + d.team + (d.resume ? ':resume' : ':new'),
+      '<span>' + (d.resume ? 'Retomar cadastro da' : 'Novo membro da') + '</span><span class="font-medium text-[#BED2C3]">' + d.team + '</span>'
     );
     return true;
   } catch {
