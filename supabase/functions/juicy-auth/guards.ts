@@ -49,3 +49,25 @@ export async function readBoundedJsonBody(
     throw Object.assign(new Error("INVALID_JSON"), { status: 400 });
   }
 }
+
+export function isOtpInviteResumable(
+  invite: {
+    reservation_id: string | null;
+    used_at: string | null;
+    consumed_by: string | null;
+    expires_at: string;
+  },
+  registration: { reservation_id: string; state: string } | null,
+  now = Date.now(),
+): boolean {
+  if (registration) {
+    if (!registration.reservation_id || !["pending", "committed"].includes(registration.state)) return false;
+    if (invite.used_at !== null) return invite.consumed_by === registration.reservation_id;
+    // A durable pin owns the invitation after the original OTP expiry.
+    return invite.reservation_id === registration.reservation_id;
+  }
+
+  // Without a durable registration, only a fresh, unconsumed invite can start.
+  return invite.used_at === null && Number.isFinite(Date.parse(invite.expires_at)) &&
+    Date.parse(invite.expires_at) > now;
+}
