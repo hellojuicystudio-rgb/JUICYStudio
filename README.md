@@ -6,7 +6,7 @@
 
 [![Site](https://img.shields.io/badge/juicystudio.pages.dev-0A0A0A?style=flat-square&logo=cloudflare&logoColor=white)](https://juicystudio.pages.dev)
 [![Vite](https://img.shields.io/badge/Vite-0A0A0A?style=flat-square&logo=vite&logoColor=white)](frontend/README.md)
-[![Supabase](https://img.shields.io/badge/Supabase-0A0A0A?style=flat-square&logo=supabase&logoColor=3ECF8E)](supabase/functions/juicy-auth)
+[![Supabase](https://img.shields.io/badge/Supabase-0A0A0A?style=flat-square&logo=supabase&logoColor=3ECF8E)](supabase/functions/)
 [![Cloudflare](https://img.shields.io/badge/Cloudflare-0A0A0A?style=flat-square&logo=cloudflare&logoColor=F38020)](workers)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-propriet%C3%A1ria-FF2E1F?style=flat-square)](LICENSE)
 
@@ -33,15 +33,13 @@ gradiente que termina em **Juicy Red `#FF2E1F`**. Os componentes
 líquidos se separam, se fundem e retornam; sem vidro translúcido,
 sem blur de fundo, sem efeito emprestado.
 
-> JUICY is a Lab.™
-
 ## Arquitetura
 
 As fronteiras são registradas em
 [`docs/architecture/ADR-001`](docs/architecture/ADR-001-auth-cloudflare-boundaries.md)
 e valem para todo o código:
 
-- **Identidade no Supabase.** A Edge Function `juicy-auth` é a única
+- **Identidade no Supabase.** A função de autenticação é a única
   autoridade de login, senha, OTP e sessão.
 - **Workers são API, não identidade.** O gateway cuida de pedidos e
   administração; o worker de notificações cuida só de notificações.
@@ -49,12 +47,13 @@ e valem para todo o código:
 - **Segredo só no servidor.** Chaves privilegiadas vivem em secrets do
   Cloudflare/Supabase. O navegador nunca as vê.
 - **Sessão validada no servidor.** O Worker confirma o access token em
-  `juicy-auth/api/auth/me` antes de qualquer ação administrativa.
+  na rota de sessão da função de autenticação, antes de qualquer
+  ação administrativa.
 
 ```mermaid
 flowchart LR
     U([Visitante / membro]) --> FE["Frontend<br/>Vite + Tailwind"]
-    FE -->|"login · OTP"| AUTH["juicy-auth<br/>Supabase Edge Function"]
+    FE -->|"login · OTP"| AUTH["Autenticação<br/>Supabase Edge Function"]
     FE -->|"token + RLS"| DB[("PostgreSQL")]
     AUTH --> DB
     FE --> API["Gateway de pedidos<br/>Cloudflare Worker"]
@@ -70,7 +69,7 @@ flowchart LR
 e módulos isolados de ondas ASCII, catálogo e WhatsApp
 click-to-chat. Detalhes em [`frontend/README.md`](frontend/README.md).
 
-**`supabase/functions/juicy-auth/`** — Identificação, login e cadastro
+**`supabase/functions/`** — Identificação, login e cadastro
 por convite OTP. A única porta de entrada da plataforma.
 
 **`workers/`** — Gateway de submissão pública de pedidos e gestão
@@ -79,8 +78,8 @@ de corpo e auditoria; e worker de notificações de orçamento, separado
 da API administrativa por decisão de arquitetura. Versionados;
 publicação aguarda aprovação.
 
-**`skills/`** — Skills de design e animação (Claude, Codex e EGM) pelas
-quais as alterações de código passam antes do commit.
+**`skills/`** — Skills de design e animação pelas quais as
+alterações de código passam antes do commit.
 
 **`docs/`** — Arquitetura, design dos componentes líquidos e checklist
 de prontidão. O porquê de cada decisão fica escrito, incluindo o que
@@ -139,7 +138,7 @@ JUICYStudio/
 ├── frontend/            interface — login, dashboard, páginas de projetos
 ├── supabase/            autenticação e migrações
 ├── workers/             gateway de pedidos · notificações
-├── skills/              design e animação — claude · codex · egm
+├── skills/              design e animação
 ├── docs/                arquitetura · design · operação
 ├── scripts/             varredura de segredos e dados pessoais
 └── .github/workflows/   deploy · qualidade · segurança
@@ -153,9 +152,7 @@ Detalhes em [`LICENSE`](LICENSE).
 
 <div align="center">
 
-**JUICYStudio Lab®**
-
-<sub>Designed in Goiânia, GO — 16.6869° S, 49.2648° W</sub>
+**JUICYStudio**
 
 <img src="https://capsule-render.vercel.app/api?type=soft&height=90&color=0:FF2E1F,40:2B0A0A,100:0A0A0A&section=footer" width="100%" alt="" />
 
