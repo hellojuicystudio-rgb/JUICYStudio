@@ -49,3 +49,27 @@ describe('DashboardPage', () => {
     expect(onLogout).toHaveBeenCalledOnce();
   });
 });
+
+describe('DashboardPage mobile', () => {
+  it('abre e fecha o menu pelo botão do cabeçalho', () => {
+    render(<DashboardPage project={project} members={members} onLogout={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Fechar menu' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir menu' }));
+    expect(screen.getByRole('button', { name: 'Fechar menu' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar menu' }));
+    expect(screen.queryByRole('button', { name: 'Fechar menu' })).toBeNull();
+  });
+
+  it('escolher uma seção no menu mobile fecha o menu e troca a seção', () => {
+    render(<DashboardPage project={project} members={members} onLogout={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir menu' }));
+    const btns = screen.getAllByRole('button', { name: 'Regras' }); fireEvent.click(btns[btns.length - 1]);
+    expect(screen.queryByRole('button', { name: 'Fechar menu' })).toBeNull();
+    expect(screen.getByText('12 caracteres')).toBeTruthy();
+  });
+
+  it('o cabeçalho mobile tem Sair com rótulo próprio', () => {
+    render(<DashboardPage project={project} members={members} onLogout={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Sair do painel' })).toBeTruthy();
+  });
+});
