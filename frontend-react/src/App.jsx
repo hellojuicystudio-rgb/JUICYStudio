@@ -1,10 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import DashboardPage from './pages/DashboardPage.jsx';
 import { clearSession, readSession } from './lib/session.js';
+import { createTeamInvite, loadDashboard } from './lib/dashboardData.js';
 
-// Etapa 1: dashboard. A tela de autenticação (OTP, rotação de identidade) entra na etapa 2.
 export default function App() {
   const [session, setSession] = useState(() => readSession());
+  const [state, setState] = useState({ status: 'idle', data: null, error: '' });
+
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    setState({ status: 'loading', data: null, error: '' });
+    loadDashboard(session)
+      .then((data) => !cancelled && setState({ status: 'ready', data, error: '' }))
+      .catch((error) => !cancelled && setState({ status: 'error', data: null, error: error.message }));
+    return () => { cancelled = true; };
+  }, [session]);
+
   if (!session) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#0B0B0D] text-[#8F968F]">
@@ -12,16 +24,34 @@ export default function App() {
       </main>
     );
   }
-  const project = session.user?.project ?? null;
+
+  if (state.status === 'error') {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#0B0B0D] text-[#8F968F]">
+        <p role="alert">Não foi possível carregar o painel: {state.error}</p>
+        <button type="button" className="rounded-full border border-white/15 px-4 py-2 text-sm"
+          onClick={() => { clearSession(); setSession(null); }}>
+          Sair
+        </button>
+      </main>
+    );
+  }
+
+  if (state.status !== 'ready') {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#0B0B0D] text-[#8F968F]">
+        <p>Carregando…</p>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#0B0B0D]">
       <DashboardPage
-        project={project}
-        members={[]}
-        onLogout={() => {
-          clearSession();
-          setSession(null);
-        }}
+        project={state.data.project}
+        members={state.data.members}
+        onCreateInvite={() => createTeamInvite(session)}
+        onLogout={() => { clearSession(); setSession(null); }}
       />
     </main>
   );
