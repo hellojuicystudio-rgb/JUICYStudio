@@ -81,7 +81,7 @@ export default function DashboardNav({ active, onChange, projectName, onLogout }
       </aside>
 
       {/* Mobile: botões redondos flutuantes no topo */}
-      <header className="fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-3 px-4 pt-4 md:hidden">
+      <header className="fixed inset-x-0 top-0 z-40 flex h-20 items-center justify-between gap-3 bg-[#0B0B0D] px-4 pt-3 md:hidden">
         <button
           type="button"
           aria-label="Abrir menu"
