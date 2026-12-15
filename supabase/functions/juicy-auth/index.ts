@@ -606,6 +606,7 @@ Deno.serve(async (req: Request) => {
         } catch {
           return json({ error: "REGISTRATION_PENDING" }, 503);
         }
+        if (finalAuth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
         return json({
           session: finalAuth.session,
           user: { id: finalUser.id, email: existing.email, name: existing.display_name, role: existing.role, project_id: existing.project_id, user_code: existing.user_code },
