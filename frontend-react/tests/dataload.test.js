@@ -17,7 +17,7 @@ function mockFetch(routes) {
 describe('loadDashboard', () => {
   it('carrega projeto e membros com o token do usuário', async () => {
     const spy = mockFetch({
-      '/api/auth/me': { body: { user: { id: 'u1', project_id: 'p1', email: 'a@b.com', role: 'developer' } } },
+      '/api/auth/me': { body: { user: { id: 'u1', project_id: 'p1', email: 'ana@example.com', role: 'developer' } } },
       '/rest/v1/projects': { body: [{ id: 'p1', name: 'Juice', active: true, created_at: '2026-12-01' }] },
       '/rest/v1/profiles': { body: [{ id: 'u1', display_name: 'Ana', role: 'developer', active: true }] },
     });

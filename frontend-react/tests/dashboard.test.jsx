@@ -10,7 +10,7 @@ afterEach(cleanup);
 describe('DashboardPage', () => {
   it('mostra projeto, status e membros', () => {
     render(<DashboardPage project={project} members={members} onLogout={() => {}} />);
-    expect(screen.getByText('Juice Labs')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Juice Labs' })).toBeTruthy();
     expect(screen.getByText('Ativo')).toBeTruthy();
     expect(screen.getByText('Ana')).toBeTruthy();
     expect(screen.getByText('developer')).toBeTruthy();

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import BentoGrid from '../components/BentoGrid.jsx';
 
 // Visão geral do projeto. Recebe dados prontos e ações por props (testável).
 // Não exibe credenciais: chaves de API ficam fora do front.
@@ -55,22 +56,7 @@ export default function DashboardPage({ project, members = [], onLogout, onCreat
       )}
       {inviteError && <p role="alert" className="text-sm text-red-300">{inviteError}</p>}
 
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="field-blur rounded-xl px-4 py-3">
-          <p className="text-xs text-[#8F968F]">Status</p>
-          <p className="text-lg font-medium">{project?.active ? 'Ativo' : 'Pausado'}</p>
-        </div>
-        <div className="field-blur rounded-xl px-4 py-3">
-          <p className="text-xs text-[#8F968F]">Membros</p>
-          <p className="text-lg font-medium">{members.length}</p>
-        </div>
-        <div className="field-blur rounded-xl px-4 py-3">
-          <p className="text-xs text-[#8F968F]">Criado em</p>
-          <p className="text-lg font-medium">
-            {project?.created_at ? new Date(project.created_at).toLocaleDateString('pt-BR') : '—'}
-          </p>
-        </div>
-      </div>
+      <BentoGrid project={project} members={members} />
 
       <div className="flex flex-col gap-3">
         <h2 className="font-medium">Equipe</h2>
