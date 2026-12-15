@@ -1,49 +1,66 @@
 import { useState } from 'react';
 
-// Navegação do painel.
-// Desktop (md+): barra lateral fixa.
-// Mobile: cabeçalho flutuante com cantos arredondados (como o do chat) e um menu
-// que abre a barra lateral por cima do conteúdo.
-export const SECTIONS = [
-  { id: 'overview', label: 'Visão geral' },
-  { id: 'user', label: 'Usuário' },
-  { id: 'team', label: 'Equipe' },
-  { id: 'rules', label: 'Regras' },
-  { id: 'connectors', label: 'Conectores' },
-];
+// Navegação do painel, no padrão do chat no mobile:
+// - Desktop (md+): barra lateral fixa.
+// - Mobile: botões redondos flutuantes no topo (menu, nome do projeto, sair) e um
+//   menu que desliza da esquerda, com cantos arredondados à direita, seções com
+//   rótulo, ícones e um botão redondo de configurações no rodapé.
 
-function MenuIcon() {
+const ICONS = {
+  home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8a7 7 0 0 1 14 0',
+  team: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0m0 0a6 6 0 0 1 8 0',
+  rules: 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z',
+  plug: 'M9 2v5m6-5v5M7 7h10v4a5 5 0 0 1-10 0zm5 9v6',
+  logout: 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3m-5-4l-4-4 4-4m-4 4h11',
+  menu: 'M4 7h16M4 12h16M4 17h10',
+};
+
+function Icon({ name, className = 'size-5' }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <line x1="4" y1="7" x2="20" y2="7" />
-      <line x1="4" y1="12" x2="20" y2="12" />
-      <line x1="4" y1="17" x2="14" y2="17" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d={ICONS[name]} />
     </svg>
   );
 }
 
-function NavList({ active, onPick }) {
+export const SECTIONS = [
+  { id: 'overview', label: 'Visão geral', icon: 'home', group: 'Projeto' },
+  { id: 'user', label: 'Usuário', icon: 'user', group: 'Projeto' },
+  { id: 'team', label: 'Equipe', icon: 'team', group: 'Projeto' },
+  { id: 'rules', label: 'Regras', icon: 'rules', group: 'Projeto' },
+  { id: 'connectors', label: 'Conectores', icon: 'plug', group: 'Mais' },
+];
+
+function NavList({ active, onPick, variant }) {
+  const groups = [...new Set(SECTIONS.map((s) => s.group))];
   return (
-    <nav aria-label="Seções do painel" className="flex flex-col gap-1">
-      {SECTIONS.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          aria-current={active === s.id ? 'page' : undefined}
-          onClick={() => onPick(s.id)}
-          className={`rounded-lg px-3 py-2 text-left text-sm transition ${
-            active === s.id
-              ? 'bg-[#1d1d20] font-medium text-[#E6EAE3]'
-              : 'text-[#858B86] hover:bg-[#17171b] hover:text-[#E6EAE3]'
-          }`}
-        >
-          {s.label}
-        </button>
+    <nav aria-label="Seções do painel" className="flex flex-col gap-6">
+      {groups.map((group) => (
+        <div key={group} className="flex flex-col gap-1">
+          <p className="px-3 pb-1 text-xs text-[#6B706B]">{group}</p>
+          {SECTIONS.filter((s) => s.group === group).map((s) => {
+            const on = active === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                aria-current={on ? 'page' : undefined}
+                onClick={() => onPick(s.id)}
+                className={`flex items-center gap-4 rounded-xl px-3 text-left transition ${
+                  variant === 'drawer' ? 'py-3 text-base' : 'py-2 text-sm'
+                } ${on ? 'bg-[#1f1f23] font-medium text-[#E6EAE3]' : 'text-[#B5BBB5] hover:bg-[#17171b]'}`}
+              >
+                <Icon name={s.icon} className={variant === 'drawer' ? 'size-5' : 'size-4'} />
+                <span>{s.label}</span>
+              </button>
+            );
+          })}
+        </div>
       ))}
     </nav>
   );
 }
-
 
 export default function DashboardNav({ active, onChange, projectName, onLogout }) {
   const [open, setOpen] = useState(false);
@@ -57,44 +74,71 @@ export default function DashboardNav({ active, onChange, projectName, onLogout }
           <p className="text-xs uppercase tracking-wider text-[#858B86]">Projeto</p>
           <p className="truncate text-sm font-semibold text-[#E6EAE3]">{projectName}</p>
         </div>
-        <NavList active={active} onPick={onChange} />
+        <NavList active={active} onPick={onChange} variant="side" />
         <button type="button" onClick={onLogout} className="mt-auto rounded-lg px-3 py-2 text-left text-sm text-[#858B86] hover:text-[#E58A8A]">
           Sair
         </button>
       </aside>
 
-      {/* Mobile: cabeçalho flutuante arredondado */}
-      <header className="fixed inset-x-3 top-3 z-40 flex items-center justify-between gap-2 rounded-2xl border border-[#29292F] bg-[#111114]/85 px-2 py-2 backdrop-blur-md md:hidden">
+      {/* Mobile: botões redondos flutuantes no topo */}
+      <header className="fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-3 px-4 pt-4 md:hidden">
         <button
           type="button"
           aria-label="Abrir menu"
           aria-expanded={open}
           onClick={() => setOpen(true)}
-          className="flex size-10 items-center justify-center rounded-xl text-[#E6EAE3] hover:bg-[#1d1d20]"
+          className="flex size-11 items-center justify-center rounded-full bg-[#1d1d20]/90 text-[#E6EAE3] shadow-lg backdrop-blur"
         >
-          <MenuIcon />
+          <Icon name="menu" />
         </button>
-        <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-[#E6EAE3]">{projectName}</p>
+        <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-[#E6EAE3] drop-shadow">{projectName}</p>
         <button
           type="button"
           aria-label="Sair do painel"
           onClick={onLogout}
-          className="rounded-xl px-3 py-2 text-xs text-[#858B86] hover:text-[#E58A8A]"
+          className="flex size-11 items-center justify-center rounded-full bg-[#1d1d20]/90 text-[#858B86] shadow-lg backdrop-blur hover:text-[#E58A8A]"
         >
-          Sair
+          <Icon name="logout" />
         </button>
       </header>
 
-      {/* Mobile: menu deslizante por cima do conteúdo */}
+      {/* Mobile: menu que desliza da esquerda */}
       {open && (
         <div className="fixed inset-0 z-50 md:hidden">
-          <button type="button" aria-label="Fechar menu" onClick={() => setOpen(false)} className="absolute inset-0 bg-black/60" />
-          <aside className="absolute inset-y-3 left-3 flex w-64 flex-col gap-6 rounded-2xl border border-[#29292F] bg-[#0E0E11] p-5 shadow-2xl">
-            <div className="space-y-1">
-              <p className="text-xs uppercase tracking-wider text-[#858B86]">Projeto</p>
-              <p className="truncate text-sm font-semibold text-[#E6EAE3]">{projectName}</p>
+          <style>{`@keyframes juicyDrawerIn{from{transform:translateX(-100%)}to{transform:translateX(0)}}@keyframes juicyFadeIn{from{opacity:0}to{opacity:1}}`}</style>
+          <button
+            type="button"
+            aria-label="Fechar menu"
+            onClick={() => setOpen(false)}
+            className="absolute inset-0 bg-black/60"
+            style={{ animation: 'juicyFadeIn 200ms ease-out' }}
+          />
+          <aside
+            className="absolute inset-y-0 left-0 flex w-[82%] max-w-xs flex-col rounded-r-3xl bg-[#111113] px-5 pb-6 pt-8 shadow-2xl"
+            style={{ animation: 'juicyDrawerIn 260ms cubic-bezier(.2,.8,.2,1)' }}
+          >
+            <p className="px-3 pb-6 font-serif text-2xl text-[#E6EAE3]">JUICYStudio</p>
+            <div className="flex-1 overflow-y-auto">
+              <NavList active={active} onPick={pick} variant="drawer" />
             </div>
-            <NavList active={active} onPick={pick} />
+            <div className="flex items-center justify-between pt-4">
+              <button
+                type="button"
+                aria-label="Configurações do usuário"
+                onClick={() => pick('user')}
+                className="flex size-12 items-center justify-center rounded-full bg-[#1d1d20] text-[#E6EAE3]"
+              >
+                <Icon name="user" />
+              </button>
+              <button
+                type="button"
+                aria-label="Sair"
+                onClick={onLogout}
+                className="flex size-12 items-center justify-center rounded-full bg-[#BED2C3] text-[#0B0B0D]"
+              >
+                <Icon name="logout" />
+              </button>
+            </div>
           </aside>
         </div>
       )}

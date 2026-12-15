@@ -29,7 +29,7 @@ export default function DashboardPage({ project, user = null, members = [], onLo
     <div className="flex min-h-screen flex-col bg-[#0B0B0D] text-[#E6EAE3] md:flex-row">
       <DashboardNav active={section} onChange={setSection} projectName={project?.name ?? 'Projeto'} onLogout={onLogout} />
 
-      <section className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 pb-10 pt-24 md:p-10">
+      <section className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 pb-10 pt-24 md:pt-10 md:p-10">
         {section === 'overview' && (
           <>
             <header className="space-y-1">

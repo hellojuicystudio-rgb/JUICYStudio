@@ -56,6 +56,7 @@ describe('DashboardPage mobile', () => {
     expect(screen.queryByRole('button', { name: 'Fechar menu' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menu' }));
     expect(screen.getByRole('button', { name: 'Fechar menu' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Configurações do usuário' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Fechar menu' }));
     expect(screen.queryByRole('button', { name: 'Fechar menu' })).toBeNull();
   });
