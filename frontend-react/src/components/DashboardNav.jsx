@@ -1,10 +1,9 @@
 import { useState } from 'react';
 
-// Navegação do painel, no padrão do chat no mobile:
-// - Desktop (md+): barra lateral fixa.
-// - Mobile: botões redondos flutuantes no topo (menu, nome do projeto, sair) e um
-//   menu que desliza da esquerda, com cantos arredondados à direita, seções com
-//   rótulo, ícones e um botão redondo de configurações no rodapé.
+// Navegação do painel.
+// Desktop (md+): barra lateral fixa.
+// Mobile: botões redondos flutuantes no topo (menu, título, busca, notificações)
+// e um menu que desliza da esquerda, com cantos arredondados à direita.
 
 const ICONS = {
   home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
@@ -14,6 +13,9 @@ const ICONS = {
   plug: 'M9 2v5m6-5v5M7 7h10v4a5 5 0 0 1-10 0zm5 9v6',
   logout: 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3m-5-4l-4-4 4-4m-4 4h11',
   menu: 'M4 7h16M4 12h16M4 17h10',
+  bell: 'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
+  search: 'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zm5-2 4 4',
+  close: 'M6 6l12 12M18 6L6 18',
 };
 
 function Icon({ name, className = 'size-5' }) {
@@ -62,9 +64,27 @@ function NavList({ active, onPick, variant }) {
   );
 }
 
+const roundBtn = 'flex size-11 shrink-0 items-center justify-center rounded-full bg-[#1d1d20]/90 text-[#E6EAE3] shadow-lg backdrop-blur';
+
 export default function DashboardNav({ active, onChange, projectName, onLogout }) {
   const [open, setOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const pick = (id) => { onChange(id); setOpen(false); };
+
+  const term = query.trim().toLowerCase();
+  const results = term ? SECTIONS.filter((s) => s.label.toLowerCase().includes(term)) : [];
+
+  function closeSearch() {
+    setSearchOpen(false);
+    setQuery('');
+  }
+
+  function pickResult(id) {
+    closeSearch();
+    onChange(id);
+  }
 
   return (
     <>
@@ -80,27 +100,64 @@ export default function DashboardNav({ active, onChange, projectName, onLogout }
         </button>
       </aside>
 
-      {/* Mobile: botões redondos flutuantes no topo */}
-      <header className="fixed inset-x-0 top-0 z-40 flex h-20 items-center justify-between gap-3 bg-[#0B0B0D] px-4 pt-3 md:hidden">
-        <button
-          type="button"
-          aria-label="Abrir menu"
-          aria-expanded={open}
-          onClick={() => setOpen(true)}
-          className="flex size-11 items-center justify-center rounded-full bg-[#1d1d20]/90 text-[#E6EAE3] shadow-lg backdrop-blur"
-        >
+      {/* Mobile: cabeçalho flutuante */}
+      <header className="fixed inset-x-0 top-0 z-40 flex h-20 items-center gap-2 bg-[#0B0B0D] px-4 pt-3 md:hidden">
+        <button type="button" aria-label="Abrir menu" aria-expanded={open} onClick={() => setOpen(true)} className={roundBtn}>
           <Icon name="menu" />
         </button>
-        <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-[#E6EAE3] drop-shadow">{projectName}</p>
-        <button
-          type="button"
-          aria-label="Sair do painel"
-          onClick={onLogout}
-          className="flex size-11 items-center justify-center rounded-full bg-[#1d1d20]/90 text-[#858B86] shadow-lg backdrop-blur hover:text-[#E58A8A]"
-        >
-          <Icon name="logout" />
-        </button>
+
+        {searchOpen ? (
+          <>
+            <input
+              type="search"
+              autoFocus
+              aria-label="Buscar seção"
+              placeholder="Buscar seção…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') closeSearch();
+                if (e.key === 'Enter' && results[0]) pickResult(results[0].id);
+              }}
+              className="h-11 min-w-0 flex-1 rounded-full border border-[#29292F] bg-[#1d1d20]/90 px-4 text-sm text-[#E6EAE3] outline-none placeholder:text-[#6B706B] focus:border-[#BED2C3]"
+            />
+            <button type="button" aria-label="Fechar busca" onClick={closeSearch} className={roundBtn}>
+              <Icon name="close" />
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-[#E6EAE3]">{projectName}</p>
+            <button type="button" aria-label="Buscar" aria-expanded={searchOpen} onClick={() => setSearchOpen(true)} className={roundBtn}>
+              <Icon name="search" />
+            </button>
+            <button type="button" aria-label="Notificações" aria-expanded={notifOpen} onClick={() => setNotifOpen((v) => !v)} className={roundBtn}>
+              <Icon name="bell" />
+            </button>
+          </>
+        )}
       </header>
+
+      {searchOpen && term && (
+        <ul role="listbox" aria-label="Resultados da busca" className="fixed inset-x-4 top-20 z-40 flex flex-col gap-1 rounded-2xl border border-[#29292F] bg-[#111113] p-2 shadow-xl md:hidden">
+          {results.length ? results.map((s) => (
+            <li key={s.id}>
+              <button type="button" role="option" aria-selected="false" onClick={() => pickResult(s.id)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-[#E6EAE3] hover:bg-[#1f1f23]">
+                <Icon name={s.icon} className="size-4" />
+                <span>{s.label}</span>
+              </button>
+            </li>
+          )) : (
+            <li className="px-3 py-3 text-sm text-[#8F968F]">Nenhuma seção encontrada.</li>
+          )}
+        </ul>
+      )}
+
+      {notifOpen && (
+        <div role="status" className="fixed inset-x-4 top-20 z-40 rounded-2xl border border-[#29292F] bg-[#111113] px-4 py-3 text-sm text-[#B5BBB5] shadow-xl md:hidden">
+          Nenhuma notificação por enquanto.
+        </div>
+      )}
 
       {/* Mobile: menu que desliza da esquerda */}
       {open && (
@@ -122,20 +179,10 @@ export default function DashboardNav({ active, onChange, projectName, onLogout }
               <NavList active={active} onPick={pick} variant="drawer" />
             </div>
             <div className="flex items-center justify-between pt-4">
-              <button
-                type="button"
-                aria-label="Configurações do usuário"
-                onClick={() => pick('user')}
-                className="flex size-12 items-center justify-center rounded-full bg-[#1d1d20] text-[#E6EAE3]"
-              >
+              <button type="button" aria-label="Configurações do usuário" onClick={() => pick('user')} className="flex size-12 items-center justify-center rounded-full bg-[#1d1d20] text-[#E6EAE3]">
                 <Icon name="user" />
               </button>
-              <button
-                type="button"
-                aria-label="Sair"
-                onClick={onLogout}
-                className="flex size-12 items-center justify-center rounded-full bg-[#BED2C3] text-[#0B0B0D]"
-              >
+              <button type="button" aria-label="Sair" onClick={onLogout} className="flex size-12 items-center justify-center rounded-full bg-[#BED2C3] text-[#0B0B0D]">
                 <Icon name="logout" />
               </button>
             </div>

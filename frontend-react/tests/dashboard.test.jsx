@@ -69,8 +69,36 @@ describe('DashboardPage mobile', () => {
     expect(screen.getByText('12 caracteres')).toBeTruthy();
   });
 
+  it('o sino abre o aviso de notificações', () => {
+    render(<DashboardPage project={project} members={members} onLogout={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Notificações' }));
+    expect(screen.getByText('Nenhuma notificação por enquanto.')).toBeTruthy();
+  });
+
   it('o cabeçalho mobile tem Sair com rótulo próprio', () => {
     render(<DashboardPage project={project} members={members} onLogout={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Sair do painel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Notificações' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sair do painel' })).toBeNull();
+  });
+});
+
+describe('DashboardPage busca mobile', () => {
+  it('expande a busca, filtra seções e abre a escolhida', () => {
+    render(<DashboardPage project={project} members={members} onLogout={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    const input = screen.getByRole('searchbox', { name: 'Buscar seção' });
+    fireEvent.change(input, { target: { value: 'equi' } });
+    fireEvent.click(screen.getByRole('option', { name: 'Equipe' }));
+    expect(screen.getByRole('heading', { name: 'Equipe' })).toBeTruthy();
+    expect(screen.queryByRole('searchbox', { name: 'Buscar seção' })).toBeNull();
+  });
+
+  it('mostra aviso quando nada encontrado e fecha com o botão', () => {
+    render(<DashboardPage project={project} members={members} onLogout={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar seção' }), { target: { value: 'xyz' } });
+    expect(screen.getByText('Nenhuma seção encontrada.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar busca' }));
+    expect(screen.queryByRole('searchbox', { name: 'Buscar seção' })).toBeNull();
   });
 });
