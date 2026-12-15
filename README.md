@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=soft&height=200&color=0:0A0A0A,60:2B0A0A,100:FF2E1F&text=JUICYStudio&fontSize=64&fontColor=FFFFFF&fontAlignY=42&desc=Beyond%20the%20ordinary.&descSize=20&descAlignY=64&animation=fadeIn" width="100%" alt="JUICYStudio — Beyond the ordinary." />
+<img src="https://capsule-render.vercel.app/api?type=soft&height=200&color=0:0B0B0D,55:18181B,100:BED2C3&text=JUICYStudio&fontSize=64&fontColor=E6EAE3&fontAlignY=42&desc=Beyond%20the%20ordinary.&descSize=20&descAlignY=64&animation=fadeIn" width="100%" alt="JUICYStudio — Beyond the ordinary." />
 
 **Technology · Innovation · Creativity**
 
-[![Site](https://img.shields.io/badge/juicystudio.pages.dev-0A0A0A?style=flat-square&logo=cloudflare&logoColor=white)](https://juicystudio.pages.dev)
-[![Vite](https://img.shields.io/badge/Vite-0A0A0A?style=flat-square&logo=vite&logoColor=white)](frontend/README.md)
-[![Supabase](https://img.shields.io/badge/Supabase-0A0A0A?style=flat-square&logo=supabase&logoColor=3ECF8E)](supabase/functions/)
-[![Cloudflare](https://img.shields.io/badge/Cloudflare-0A0A0A?style=flat-square&logo=cloudflare&logoColor=F38020)](workers)
-[![Licença](https://img.shields.io/badge/licen%C3%A7a-propriet%C3%A1ria-FF2E1F?style=flat-square)](LICENSE)
+[![Site](https://img.shields.io/badge/juicystudio.pages.dev-0B0B0D?style=flat-square&logo=cloudflare&logoColor=white)](https://juicystudio.pages.dev)
+[![Vite](https://img.shields.io/badge/Vite-0B0B0D?style=flat-square&logo=vite&logoColor=white)](frontend/README.md)
+[![Supabase](https://img.shields.io/badge/Supabase-0B0B0D?style=flat-square&logo=supabase&logoColor=3ECF8E)](supabase/functions/)
+[![Cloudflare](https://img.shields.io/badge/Cloudflare-0B0B0D?style=flat-square&logo=cloudflare&logoColor=F38020)](workers)
+[![Licença](https://img.shields.io/badge/licen%C3%A7a-propriet%C3%A1ria-BED2C3?style=flat-square)](LICENSE)
 
 [Plataforma](#plataforma) ·
 [Arquitetura](#arquitetura) ·
@@ -28,8 +28,9 @@ A base digital da **JUICYStudio**: autenticação, dashboard, páginas
 públicas de clientes e automações de borda em um único repositório
 modular.
 
-A linguagem visual é minimalista e limpa — off-black, branco e um
-gradiente que termina em **Juicy Red `#FF2E1F`**. Os componentes
+A linguagem visual é minimalista e limpa — pretos profundos
+(`#0B0B0D`, `#18181B`), off-white `#E6EAE3` e o verde-sálvia
+`#BED2C3` como acento. Os componentes
 líquidos se separam, se fundem e retornam; sem vidro translúcido,
 sem blur de fundo, sem efeito emprestado.
 
@@ -51,7 +52,7 @@ e valem para todo o código:
   ação administrativa.
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#0A0A0A", "primaryTextColor": "#FFFFFF", "primaryBorderColor": "#FF2E1F", "lineColor": "#FF2E1F", "secondaryColor": "#1A0505", "tertiaryColor": "#0A0A0A", "fontFamily": "Inter, sans-serif", "fontSize": "15px"}, "flowchart": {"curve": "basis", "nodeSpacing": 45, "rankSpacing": 55, "padding": 14}}}%%
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#18181B", "primaryTextColor": "#E6EAE3", "primaryBorderColor": "#BED2C3", "lineColor": "#BED2C3", "secondaryColor": "#0B0B0D", "tertiaryColor": "#0B0B0D", "fontFamily": "Inter, sans-serif", "fontSize": "15px"}, "flowchart": {"curve": "basis", "nodeSpacing": 45, "rankSpacing": 55, "padding": 14}}}%%
 flowchart TD
     U(["Visitante / membro"]) --> FE["Frontend<br/>Vite + Tailwind"]
     FE -->|"login · OTP"| AUTH["Autenticação<br/>Supabase"]
@@ -62,8 +63,8 @@ flowchart TD
     API --> DB
     NOTIF["Worker de notificações"] -->|"confirmação"| U
 
-    classDef dark fill:#0A0A0A,stroke:#FF2E1F,stroke-width:1.5px,color:#FFFFFF,rx:14,ry:14
-    classDef red fill:#FF2E1F,stroke:#FF2E1F,stroke-width:1.5px,color:#FFFFFF,rx:14,ry:14
+    classDef dark fill:#18181B,stroke:#2B2B2B,stroke-width:1px,color:#E6EAE3,rx:16,ry:16
+    classDef red fill:#BED2C3,stroke:#BED2C3,stroke-width:1px,color:#0B0B0D,rx:16,ry:16
     class U,FE,DB,API,NOTIF dark
     class AUTH red
 ```
@@ -160,6 +161,6 @@ Detalhes em [`LICENSE`](LICENSE).
 
 **JUICYStudio**
 
-<img src="https://capsule-render.vercel.app/api?type=soft&height=90&color=0:FF2E1F,40:2B0A0A,100:0A0A0A&section=footer" width="100%" alt="" />
+<img src="https://capsule-render.vercel.app/api?type=soft&height=90&color=0:BED2C3,45:18181B,100:0B0B0D&section=footer" width="100%" alt="" />
 
 </div>
