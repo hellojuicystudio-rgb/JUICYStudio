@@ -36,6 +36,8 @@ Estas regras valem para qualquer agente de IA ou pessoa que altere este código.
 - Status atual: estrutura criada, skills ainda não ativadas nem testadas.
 
 ## Efeito líquido (Liquid)
-- Componentes líquidos não usam glassmorphism: nada de vidro translúcido, blur de fundo ou fundo semitransparente como efeito principal.
+- Proibido glassmorphism estilo Apple ("Liquid Glass"): nada de vidro translúcido pesado, reflexos especulares ou fundo semitransparente como efeito principal. Esse efeito pesa em vários aparelhos.
+- Blur suave é permitido em campos de input e botões, com intensidade controlada por variável (ex.: `--blur-field`, `--blur-button`), reduzida ou desativada em `prefers-reduced-motion` e em aparelhos de baixo desempenho.
+- O blur no fundo das ondas (ascii-waves) continua permitido, conforme docs/design/liquid-otp-senha-para-nome.md.
 - O líquido só aparece pelas interações com outras gotas e objetos do próprio Liquid: separação, fusão, arrasto e retorno.
 - Sempre que possível, usar o EGM (`skills/egm/`) para desenhar e revisar qualquer mudança desses componentes antes de implementar.
