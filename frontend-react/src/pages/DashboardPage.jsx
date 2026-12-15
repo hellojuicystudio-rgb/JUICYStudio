@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import BentoGrid from '../components/BentoGrid.jsx';
+import ConnectorsPanel from '../components/ConnectorsPanel.jsx';
 
 // Visão geral do projeto. Recebe dados prontos e ações por props (testável).
 // Não exibe credenciais: chaves de API ficam fora do front.
@@ -47,6 +48,8 @@ export default function DashboardPage({ project, members = [], onLogout, onCreat
           </button>
         </div>
       </header>
+
+      <ConnectorsPanel />
 
       {invite && (
         <div className="field-blur rounded-xl px-4 py-3 text-sm">
