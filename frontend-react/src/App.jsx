@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import AuthPage from './pages/AuthPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import { clearSession, readSession } from './lib/session.js';
 import { createTeamInvite, loadDashboard } from './lib/dashboardData.js';
@@ -6,6 +7,12 @@ import { createTeamInvite, loadDashboard } from './lib/dashboardData.js';
 export default function App() {
   const [session, setSession] = useState(() => readSession());
   const [state, setState] = useState({ status: 'idle', data: null, error: '' });
+
+  useEffect(() => {
+    const onAuthenticated = () => setSession(readSession());
+    window.addEventListener('juicy:authenticated', onAuthenticated);
+    return () => window.removeEventListener('juicy:authenticated', onAuthenticated);
+  }, []);
 
   useEffect(() => {
     if (!session) return;
@@ -17,13 +24,7 @@ export default function App() {
     return () => { cancelled = true; };
   }, [session]);
 
-  if (!session) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0B0B0D] text-[#8F968F]">
-        <p>Entre para continuar.</p>
-      </main>
-    );
-  }
+  if (!session) return <AuthPage />;
 
   if (state.status === 'error') {
     return (
