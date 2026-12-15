@@ -1,33 +1,37 @@
 import { useEffect, useRef } from 'react';
 import '../legacy/styles/auth.css';
-import { initAsciiWavePhysics } from '../legacy/modules/ascii-waves/index.js';
-import { initAuthEvents } from '../legacy/modules/auth/events.js';
-import { initButtonLiquid } from '../legacy/modules/auth/button-liquid.js';
 import { submitAuth, errorTargetFor } from '../auth/submitFlow.js';
 import { juicyAuth } from '../legacy/lib/api.js';
 import { saveSession } from '../legacy/lib/session.js';
-import { showInputError } from '../legacy/modules/auth/hints.js';
 import { state } from '../legacy/modules/auth/state.js';
-import { runPostLoginSequence } from '../legacy/modules/loading/index.js';
-import { startInitialSequence } from '../legacy/modules/loading/index.js';
 
-// Port da tela de autenticação: marcação em React com os mesmos IDs.
-// A lógica (OTP, rotação de identidade, animações) ainda usa os módulos existentes,
-// inicializados uma única vez depois que o DOM está montado.
+// Módulos legados que leem o DOM (dom.js busca elementos no import).
+// Por isso são carregados DEPOIS da montagem, com import() dinâmico.
+const loadDomModules = () => Promise.all([
+  import('../legacy/modules/ascii-waves/index.js'),
+  import('../legacy/modules/auth/events.js'),
+  import('../legacy/modules/auth/button-liquid.js'),
+  import('../legacy/modules/loading/index.js'),
+]);
+
 export default function AuthPage() {
   const started = useRef(false);
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    initAsciiWavePhysics();
-    initAuthEvents();
-    initButtonLiquid();
-    startInitialSequence();
+    loadDomModules().then(([ascii, events, button, loading]) => {
+      ascii.initAsciiWavePhysics();
+      events.initAuthEvents();
+      button.initButtonLiquid();
+      loading.startInitialSequence();
+    });
   }, []);
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const { showInputError } = await import('../legacy/modules/auth/hints.js');
+    const { runPostLoginSequence } = await import('../legacy/modules/loading/index.js');
     const btn = document.getElementById('submitBtn');
     try {
       btn.disabled = true;
