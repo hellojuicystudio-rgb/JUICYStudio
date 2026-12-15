@@ -50,17 +50,12 @@ e valem para todo o código:
   na rota de sessão da função de autenticação, antes de qualquer
   ação administrativa.
 
-```mermaid
-flowchart TD
-    U([Visitante / membro]) --> FE["Frontend<br/>Vite + Tailwind"]
-    FE -->|"login · OTP"| AUTH["Autenticação<br/>Supabase Edge Function"]
-    FE -->|"token + RLS"| DB[("PostgreSQL")]
-    AUTH --> DB
-    FE --> API["Gateway de pedidos<br/>Cloudflare Worker"]
-    API -->|"valida sessão"| AUTH
-    API --> DB
-    NOTIF["Worker de notificações<br/>Cloudflare Worker"] -->|"confirmação"| U
-```
+| Fluxo | Caminho |
+|---|---|
+| Acesso | Visitante / membro → Frontend → Autenticação (Supabase) |
+| Dados | Frontend → PostgreSQL, sempre com token + RLS |
+| Pedidos | Frontend → Gateway (Worker) → valida sessão → PostgreSQL |
+| Confirmação | Worker de notificações → visitante / membro |
 
 ## Módulos
 
