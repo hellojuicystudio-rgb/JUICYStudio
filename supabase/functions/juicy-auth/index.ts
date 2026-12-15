@@ -346,8 +346,10 @@ Deno.serve(async (req: Request) => {
             let auth;
             try {
               auth = await authenticatePassword(identifier.trim().toLowerCase(), password);
-            } catch {
-              return json({ error: "INVALID_CREDENTIALS" }, 401);
+            } catch (error) {
+              // Indisponibilidade do Auth (ex.: chave pública ausente) não é senha inválida.
+              const status = Number((error as { status?: number }).status) || 401;
+              return json({ error: status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status === 503 ? 503 : 401);
             }
             if (auth.user.id === pending.user_id) {
               return json({ error: "REGISTRATION_PENDING" }, 403);
