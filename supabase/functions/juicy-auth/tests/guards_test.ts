@@ -74,3 +74,27 @@ Deno.test("bounded body reader maps undefined stream rejection to INVALID_JSON",
   const req = new Request("https://example.test", { method: "POST", body: stream });
   await expectStatus(readBoundedJsonBody(req), 400);
 });
+
+import { isOtpInviteResumable } from "../guards.ts";
+
+Deno.test("fresh unused OTP invite can start before expiry", () => {
+  assert(isOtpInviteResumable({ reservation_id: null, used_at: null, consumed_by: null, expires_at: new Date(2_000).toISOString() }, null, 1_000), "Fresh invite should be accepted");
+});
+
+Deno.test("pinned OTP registration can resume after invite expiry", () => {
+  assert(isOtpInviteResumable({ reservation_id: "reservation-a", used_at: null, consumed_by: null, expires_at: new Date(1_000).toISOString() }, { reservation_id: "reservation-a", state: "pending" }, 2_000), "Durable pin should survive original OTP expiry");
+});
+
+Deno.test("committed OTP registration can resume after page reload", () => {
+  assert(isOtpInviteResumable({ reservation_id: null, used_at: new Date(1_000).toISOString(), consumed_by: "reservation-a", expires_at: new Date(1_000).toISOString() }, { reservation_id: "reservation-a", state: "committed" }, 2_000), "Committed invite should remain recoverable for its pinned registration");
+});
+
+Deno.test("OTP resume rejects mismatched reservation and missing registration", () => {
+  const invite = { reservation_id: "reservation-a", used_at: new Date(1_000).toISOString(), consumed_by: "reservation-a", expires_at: new Date(1_000).toISOString() };
+  assert(!isOtpInviteResumable(invite, { reservation_id: "reservation-b", state: "committed" }, 2_000), "Different reservation must not resume");
+  assert(!isOtpInviteResumable(invite, null, 2_000), "Consumed invite without durable registration must not resume");
+});
+
+Deno.test("expired unpinned OTP invite cannot start a registration", () => {
+  assert(!isOtpInviteResumable({ reservation_id: null, used_at: null, consumed_by: null, expires_at: new Date(1_000).toISOString() }, null, 2_000), "Expired unpinned invite must be rejected");
+});
