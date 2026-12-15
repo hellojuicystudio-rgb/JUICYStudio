@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { hasCompleteOtpInviteClaims, readBoundedJsonBody } from "./guards.ts";
+import { hasCompleteOtpInviteClaims, isOtpInviteResumable, readBoundedJsonBody } from "./guards.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
@@ -289,12 +289,33 @@ Deno.serve(async (req: Request) => {
       if (validCode(identifier)) {
         const codeHash = await sha256(identifier);
         const { data: invite, error } = await db.from("team_invites")
-          .select("project_id,role").eq("code_hash", codeHash).is("used_at", null)
-          .gt("expires_at", new Date().toISOString()).maybeSingle();
+          .select("id,project_id,role,reservation_id,used_at,consumed_by,expires_at")
+          .eq("code_hash", codeHash).maybeSingle();
         if (error || !invite) return json({ error: "OTP_INVALID_OR_EXPIRED" }, 400);
+
+        // A page reload must not make a durably pinned or committed registration
+        // unrecoverable merely because the one-time code was consumed or expired.
+        let registration = null;
+        if (invite.reservation_id || invite.used_at) {
+          const { data, error: registrationError } = await db.from("team_invite_registrations")
+            .select("reservation_id,state")
+            .eq("invite_id", invite.id)
+            .maybeSingle();
+          if (registrationError) return json({ error: "REGISTRATION_LOOKUP_FAILED" }, 500);
+          registration = data;
+        }
+        if (!isOtpInviteResumable(invite, registration)) {
+          return json({ error: "OTP_INVALID_OR_EXPIRED" }, 400);
+        }
+
         const { data: project } = await db.from("projects").select("name,active").eq("id", invite.project_id).maybeSingle();
         if (!project?.active) return json({ error: "PROJECT_INACTIVE" }, 403);
-        return json({ mode: "otp_register", team: project.name, role: invite.role });
+        return json({
+          mode: "otp_register",
+          team: project.name,
+          role: invite.role,
+          resume: Boolean(registration),
+        });
       }
       const profile = await resolveIdentifier(db, identifier);
       if (!profile) return json({ error: "IDENTIFIER_NOT_FOUND" }, 404);
