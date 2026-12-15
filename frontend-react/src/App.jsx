@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import AuthPage from './pages/AuthPage.jsx';
+import LoginPuroPage from './pages/LoginPuroPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import { clearSession, readSession } from './lib/session.js';
 import { createTeamInvite, loadDashboard } from './lib/dashboardData.js';
@@ -24,7 +24,7 @@ export default function App() {
     return () => { cancelled = true; };
   }, [session]);
 
-  if (!session) return <AuthPage />;
+  if (!session) return <LoginPuroPage />;
 
   if (state.status === 'error') {
     return (

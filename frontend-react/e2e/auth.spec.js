@@ -52,7 +52,7 @@ test('credencial inválida mostra erro no campo de acesso', async ({ page }) => 
   await expect(page.getByText('Acesso não autorizado')).toBeVisible();
 });
 
-test('código de convite de 6 dígitos ativa o modo OTP e mostra o banner da equipe', async ({ page }) => {
+test.skip('código de convite de 6 dígitos ativa o modo OTP (desligado: login puro, OTP volta depois)', async ({ page }) => {
   await mockBackend(page, {
     identify: { body: { mode: 'otp_register', team: 'Juice', role: 'membro', resume: false } },
   });
