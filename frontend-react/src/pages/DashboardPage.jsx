@@ -29,7 +29,7 @@ export default function DashboardPage({ project, user = null, members = [], onLo
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#0B0B0D] text-[#E6EAE3] md:static md:min-h-screen md:flex-row">
       <DashboardNav active={section} onChange={setSection} projectName={project?.name ?? 'Projeto'} onLogout={onLogout} />
 
-      <section className="mx-auto flex w-full max-w-4xl min-h-0 flex-1 flex-col gap-8 overflow-y-auto mt-20 rounded-t-[28px] border-t border-[#29292F] bg-[#111113] px-5 pb-10 pt-6 md:mt-0 md:rounded-none md:border-0 md:bg-transparent md:p-10">
+      <section className="mx-auto flex w-full max-w-4xl min-h-0 flex-1 flex-col gap-8 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden mt-20 rounded-t-[28px] border-t border-[#29292F] bg-[#111113] px-5 pb-10 pt-6 md:mt-0 md:rounded-none md:border-0 md:bg-transparent md:p-10">
         {section === 'overview' && (
           <>
             <header className="space-y-1">
