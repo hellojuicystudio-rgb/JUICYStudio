@@ -487,9 +487,10 @@ Deno.serve(async (req: Request) => {
           p_role: invite.role,
           p_display_name: orphanName,
         });
+        // Mesmo com erro na RPC, a fixação pode ter sido concluída antes da falha:
+        // sempre confere o registro gravado antes de decidir (nunca libera sessão sem confirmar).
         let pinConfirmed = !pinError && pinned === true;
         if (!pinConfirmed) {
-          if (pinError) return json({ error: "REGISTRATION_PENDING" }, 503);
           const { data: pinRecord, error: pinReadError } = await db.from("team_invite_registrations")
             .select("reservation_id,user_id,email")
             .eq("invite_id", orphan.invite_id).maybeSingle();
