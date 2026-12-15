@@ -1,0 +1,45 @@
+name: PR Agent
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  pr_agent:
+    # In this public repository, only trusted collaborators may invoke
+    # PR-Agent through comments. Fork PRs use the unprivileged pull_request
+    # event, where GitHub withholds repository secrets.
+    if: >-
+      github.event.sender.type != 'Bot' &&
+      (
+        github.event_name != 'issue_comment' ||
+        (
+          github.event.issue.pull_request &&
+          contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+        )
+      )
+    runs-on: ubuntu-latest
+    name: Automated PR review
+    steps:
+      - name: Run PR Agent
+        uses: the-pr-agent/pr-agent@main
+        env:
+          OPENROUTER__KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GROQ__KEY: ${{ secrets.GROQ_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          config.model: "openrouter/particle-ai/particle-1:free"
+          config.fallback_models: '["openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", "groq/openai/gpt-oss-120b", "openrouter/meta/muse-ember-1.1:free", "openrouter/recursive/flint-v1.1:free", "openrouter/free"]'
+          config.custom_model_max_tokens: "200000"
+          config.ai_timeout: "600"
+          github_action_config.auto_review: "true"
+          github_action_config.auto_describe: "true"
+          github_action_config.auto_improve: "false"
+          github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "synchronize"]'
