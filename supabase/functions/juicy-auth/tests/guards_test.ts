@@ -1,4 +1,4 @@
-import { hasCompleteOtpInviteClaims, readBoundedJsonBody } from "../guards.ts";
+import { hasCompleteOtpInviteClaims, isInviteCommitConfirmed, isOtpInviteResumable, readBoundedJsonBody } from "../guards.ts";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -75,7 +75,6 @@ Deno.test("bounded body reader maps undefined stream rejection to INVALID_JSON",
   await expectStatus(readBoundedJsonBody(req), 400);
 });
 
-import { isOtpInviteResumable } from "../guards.ts";
 
 Deno.test("fresh unused OTP invite can start before expiry", () => {
   assert(isOtpInviteResumable({ reservation_id: null, used_at: null, consumed_by: null, expires_at: new Date(2_000).toISOString() }, null, 1_000), "Fresh invite should be accepted");
@@ -99,7 +98,6 @@ Deno.test("expired unpinned OTP invite cannot start a registration", () => {
   assert(!isOtpInviteResumable({ reservation_id: null, used_at: null, consumed_by: null, expires_at: new Date(1_000).toISOString() }, null, 2_000), "Expired unpinned invite must be rejected");
 });
 
-import { isInviteCommitConfirmed } from "../guards.ts";
 
 Deno.test("ambiguous commit is confirmed only when invite and registration are committed", () => {
   const invite = { used_at: new Date(1_000).toISOString(), consumed_by: "reservation-a" };
