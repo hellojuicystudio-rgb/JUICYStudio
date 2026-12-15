@@ -51,7 +51,7 @@ e valem para todo o código:
   ação administrativa.
 
 ```mermaid
-flowchart LR
+flowchart TD
     U([Visitante / membro]) --> FE["Frontend<br/>Vite + Tailwind"]
     FE -->|"login · OTP"| AUTH["Autenticação<br/>Supabase Edge Function"]
     FE -->|"token + RLS"| DB[("PostgreSQL")]
