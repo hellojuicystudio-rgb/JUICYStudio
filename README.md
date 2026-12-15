@@ -95,35 +95,11 @@ não implementadas.
 
 <div align="center">
 
-<img src="https://skillicons.dev/icons?i=js,html,css,tailwind,vite,deno,supabase,postgres,cloudflare,workers,eslint,vitest,githubactions&theme=dark" alt="JavaScript, HTML, CSS, Tailwind, Vite, Deno, Supabase, PostgreSQL, Cloudflare, Workers, ESLint, Vitest e GitHub Actions" />
+<img src="https://skillicons.dev/icons?i=js,tailwind,vite,supabase,postgres,cloudflare,workers,githubactions&theme=dark&perline=8" alt="JavaScript, Tailwind, Vite, Supabase, PostgreSQL, Cloudflare, Workers e GitHub Actions" />
 
-<br/><br/>
-
-![JavaScript](https://img.shields.io/badge/JavaScript-0A0A0A?style=flat-square&logo=javascript&logoColor=F7DF1E)
-![HTML5](https://img.shields.io/badge/HTML5-0A0A0A?style=flat-square&logo=html5&logoColor=E34F26)
-![CSS3](https://img.shields.io/badge/CSS3-0A0A0A?style=flat-square&logo=css3&logoColor=1572B6)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-0A0A0A?style=flat-square&logo=tailwindcss&logoColor=06B6D4)
-![Vite](https://img.shields.io/badge/Vite-0A0A0A?style=flat-square&logo=vite&logoColor=646CFF)
-![Lucide](https://img.shields.io/badge/Lucide-0A0A0A?style=flat-square&logo=lucide&logoColor=F56565)
-![Deno](https://img.shields.io/badge/Deno-0A0A0A?style=flat-square&logo=deno&logoColor=white)
-![Supabase](https://img.shields.io/badge/Supabase-0A0A0A?style=flat-square&logo=supabase&logoColor=3ECF8E)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-0A0A0A?style=flat-square&logo=postgresql&logoColor=4169E1)
-![Cloudflare Pages](https://img.shields.io/badge/Cloudflare_Pages-0A0A0A?style=flat-square&logo=cloudflarepages&logoColor=F38020)
-![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-0A0A0A?style=flat-square&logo=cloudflareworkers&logoColor=F38020)
-![Turnstile](https://img.shields.io/badge/Turnstile-0A0A0A?style=flat-square&logo=cloudflare&logoColor=F38020)
-![ESLint](https://img.shields.io/badge/ESLint-0A0A0A?style=flat-square&logo=eslint&logoColor=4B32C3)
-![Vitest](https://img.shields.io/badge/Vitest-0A0A0A?style=flat-square&logo=vitest&logoColor=6E9F18)
-![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-0A0A0A?style=flat-square&logo=githubactions&logoColor=2088FF)
+<sub>Interface em Vite + Tailwind · identidade no Supabase · dados em PostgreSQL com RLS · borda em Cloudflare Workers · qualidade com ESLint, Vitest e GitHub Actions</sub>
 
 </div>
-
-| Camada | Tecnologia |
-|---|---|
-| Interface | JavaScript (módulos ES) · HTML · CSS · Tailwind CSS 3 · Vite · Lucide |
-| Identidade | Supabase Edge Functions (Deno) |
-| Dados | PostgreSQL com Row Level Security |
-| Borda | Cloudflare Pages · Workers · Turnstile |
-| Qualidade | ESLint · Vitest · GitHub Actions |
 
 ## Desenvolvimento
 
