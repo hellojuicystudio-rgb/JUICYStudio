@@ -87,7 +87,7 @@ não implementadas.
 
 <div align="center">
 
-<img src="https://skillicons.dev/icons?i=js,tailwind,vite,supabase,postgres,cloudflare,workers,githubactions&theme=dark&perline=8" alt="JavaScript, Tailwind, Vite, Supabase, PostgreSQL, Cloudflare, Workers e GitHub Actions" />
+<img src="https://skillicons.dev/icons?i=js,tailwind,vite,supabase,postgres,cloudflare,workers,githubactions&theme=dark&perline=4" width="340" alt="JavaScript, Tailwind, Vite, Supabase, PostgreSQL, Cloudflare, Workers e GitHub Actions" />
 
 <sub>Interface em Vite + Tailwind · identidade no Supabase · dados em PostgreSQL com RLS · borda em Cloudflare Workers · qualidade com ESLint, Vitest e GitHub Actions</sub>
 
