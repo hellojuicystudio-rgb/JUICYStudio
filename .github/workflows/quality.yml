@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feat/base-modular, fix/otp-registration-finalization]
+    branches: [main, feat/base-modular, fix/otp-v10-coderabbit-findings]
 
 permissions:
   contents: read
