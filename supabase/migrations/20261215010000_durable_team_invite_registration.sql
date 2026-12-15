@@ -311,8 +311,10 @@ begin
   end if;
   -- A still-live reservation belongs to this attempt; an expired/reassigned
   -- reservation cannot be pinned after this lock is released.
+  -- Deletable only when no live reservation holds the invite. A reservation that
+  -- is expired or stale is released even if it still carries this attempt's
+  -- reservation_id; a live one (ours or another attempt's) blocks deletion.
   return v_invite.used_at is null
-     and v_invite.reservation_id is distinct from p_reservation_id
      and (v_invite.reservation_id is null
        or v_invite.reserved_at < pg_catalog.now() - interval '2 minutes'
        or v_invite.expires_at <= pg_catalog.now());
