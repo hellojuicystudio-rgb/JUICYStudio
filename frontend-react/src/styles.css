@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Blur suave permitido em campos e botões (AGENTS.md). Vidro estilo Apple não. */
+:root {
+  --blur-field: 8px;
+  --blur-button: 6px;
+  --surface-field: rgba(255, 255, 255, 0.06);
+  --surface-field-hover: rgba(255, 255, 255, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --blur-field: 0px; --blur-button: 0px; }
+}
+
+.field-blur {
+  background: var(--surface-field);
+  -webkit-backdrop-filter: blur(var(--blur-field));
+  backdrop-filter: blur(var(--blur-field));
+}
+
+.button-invert {
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.button-invert:hover {
+  background-color: #0b0b0d;
+  color: #e6eae3;
+}

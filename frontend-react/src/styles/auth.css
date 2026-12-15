@@ -1,0 +1,639 @@
+/* Estilos da Loading/Auth Page (extraídos do index.html original).
+   Ordem preservada do CDN: CSS próprio primeiro, Tailwind depois. */
+  :root {
+    --smoky-black: #0B0B0D;
+    --jet-black: #18181B;
+    --roiro: #2B2B2B;
+    --seijinezu: #BED2C3;
+    --haikimidori: #E6EAE3;
+    --error-tint: #E58A8A;
+    --cinema-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--smoky-black);
+    color: var(--haikimidori);
+    overflow-x: hidden;
+    touch-action: none;
+  }
+  .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+  .font-studio-italic {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -0.025em;
+    font-size: 1em;
+    line-height: 1;
+    padding-left: 1px;
+  }
+  /* Botão Flat em formato Pill com camada interna para inversão ASCII */
+  .pill-btn-primary {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    background-color: var(--haikimidori);
+    color: var(--smoky-black);
+    border: 1px solid rgba(230, 234, 227, 0.22);
+    border-radius: 9999px;
+    transition: border-color 340ms ease, transform 280ms cubic-bezier(0.22, 1.25, 0.36, 1), opacity 240ms ease;
+  }
+  .pill-btn-primary:active { transform: scale(0.982); }
+  .pill-btn-primary.is-liquid-filled {
+    border-color: rgba(230, 234, 227, 0.32);
+  }
+  /* Cor fixa do texto (sem mix-blend-mode, que muda entre Chrome e Opera) */
+  #submitBtnText {
+    color: var(--smoky-black);
+    transition: color 260ms ease;
+  }
+  .pill-btn-primary.is-liquid-filled #submitBtnText,
+  .pill-btn-primary.is-liquid-pressed #submitBtnText {
+    color: var(--haikimidori);
+  }
+  /* Liquid Fill escuro (Jet Black / Smoky Black) nascendo do toque/cursor */
+  .btn-liquid-fill {
+    position: absolute;
+    left: var(--lx, 50%);
+    top: var(--ly, 50%);
+    width: 240%;
+    aspect-ratio: 1 / 1;
+    border-radius: 44% 56% 49% 51% / 52% 45% 55% 48%;
+    background-color: var(--jet-black);
+    pointer-events: none;
+    z-index: 0;
+    will-change: transform, opacity;
+    transform: translate(-50%, -50%) scale(0) rotate(0deg);
+    opacity: 0.98;
+    transition:
+      transform 640ms cubic-bezier(0.22, 1.18, 0.36, 1),
+      background-color 260ms ease,
+      opacity 320ms ease;
+  }
+  .pill-btn-primary.is-liquid-filled .btn-liquid-fill {
+    transform: translate(-50%, -50%) scale(1) rotate(24deg);
+  }
+  .pill-btn-primary.is-liquid-pressed .btn-liquid-fill {
+    transform: translate(-50%, -50%) scale(1.12) rotate(36deg);
+    background-color: var(--smoky-black);
+  }
+  #btnAsciiCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    filter: blur(1.4px);
+    mix-blend-mode: difference;
+    z-index: 1;
+  }
+  .pill-btn-secondary {
+    background-color: var(--jet-black);
+    color: var(--haikimidori);
+    border: 1px solid var(--roiro);
+    border-radius: 9999px;
+    transition: border-color 240ms ease, background-color 240ms ease, transform 240ms var(--cinema-ease);
+  }
+  .pill-btn-secondary:hover {
+    border-color: var(--seijinezu);
+    background-color: #201E1C;
+  }
+  .pill-btn-secondary:active { transform: scale(0.985); }
+  /* Inputs Translúcidos com leve desfoque (Glass) + Texto Rotativo Interno em Erro */
+  .pill-input-wrap {
+    position: relative;
+    border-radius: 9999px;
+    transition: transform 220ms var(--cinema-ease);
+  }
+  .pill-input-wrap.is-typing {
+    animation: keystrokePulse 260ms var(--cinema-ease);
+  }
+  .pill-input-wrap.is-error {
+    animation: inputShake 360ms var(--cinema-ease);
+  }
+  @keyframes keystrokePulse {
+    0%   { transform: scale(1); }
+    45%  { transform: scale(1.01); }
+    100% { transform: scale(1); }
+  }
+  @keyframes inputShake {
+    0%, 100% { transform: translateX(0); }
+    20%      { transform: translateX(-5px); }
+    45%      { transform: translateX(4px); }
+    70%      { transform: translateX(-3px); }
+  }
+  .pill-input-wrap { isolation: isolate; }
+  /* Camada ASCII borrada atrás dos inputs (mesmo desfoque do botão Entrar) */
+  .input-ascii-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    filter: blur(3.5px);
+    border-radius: 9999px;
+    z-index: 0;
+  }
+  .pill-input {
+    position: relative;
+    z-index: 1;
+    will-change: backdrop-filter;
+    min-height: 50px;
+    font-size: 15px;
+    background-color: rgba(24, 24, 27, 0.28);
+    backdrop-filter: blur(10px) saturate(1.2);
+    -webkit-backdrop-filter: blur(10px) saturate(1.2);
+    color: var(--haikimidori);
+    border: 1px solid rgba(230, 234, 227, 0.12);
+    border-radius: 9999px;
+    transition: border-color 260ms ease, background-color 260ms ease, box-shadow 300ms var(--cinema-ease);
+  }
+  .pill-input:focus {
+    outline: none;
+    border-color: rgba(190, 210, 195, 0.55);
+    background-color: rgba(30, 28, 26, 0.54);
+    box-shadow: 0 0 0 3px rgba(190, 210, 195, 0.10);
+  }
+  .pill-input.has-error {
+    border-color: rgba(229, 138, 138, 0.72);
+    background-color: rgba(45, 22, 22, 0.48);
+    box-shadow: 0 0 0 3px rgba(229, 138, 138, 0.10);
+  }
+  /* Texto interno do input (estático no idle, rotativo somente quando há erro) */
+  .input-hint-overlay {
+    position: absolute;
+    left: 20px;
+    right: 44px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    overflow: hidden;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    transition: opacity 180ms ease;
+  }
+  .input-hint-text {
+    display: inline-block;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: #7C827C;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: transform 520ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 260ms ease, color 240ms ease;
+  }
+  .input-hint-text.is-error-text {
+    color: var(--error-tint);
+    font-weight: 500;
+  }
+  .hint-enter { transform: translateY(8px); opacity: 0; }
+  .hint-active { transform: translateY(0); opacity: 1; }
+  .hint-exit { transform: translateY(-8px); opacity: 0; }
+  .typing-dot {
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background-color: var(--seijinezu);
+    transform: translateY(-50%) scale(0);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .typing-dot.pop {
+    animation: dotPop 360ms var(--cinema-ease);
+  }
+  @keyframes dotPop {
+    0%   { transform: translateY(-50%) scale(0.4); opacity: 0.9; }
+    50%  { transform: translateY(-50%) scale(1.25); opacity: 0.65; }
+    100% { transform: translateY(-50%) scale(0); opacity: 0; }
+  }
+  /* ANIMATE-UI ROLLING TEXT (3D rotateX em letras selecionadas de JUICYStudio) */
+  .roll-char {
+    position: relative;
+    display: inline-block;
+    perspective: 460px;
+    transform-style: preserve-3d;
+    color: var(--seijinezu);
+  }
+  .roll-front,
+  .roll-back {
+    display: inline-block;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .roll-front {
+    transform-origin: 50% 25%;
+    transform: rotateX(0deg);
+  }
+  .roll-back {
+    position: absolute;
+    inset: 0;
+    transform-origin: 50% 100%;
+    transform: rotateX(90deg);
+    color: var(--haikimidori);
+  }
+  .is-rolling .roll-front {
+    animation: rollFrontOut 0.62s ease-out var(--roll-delay, 0s) forwards;
+  }
+  .is-rolling .roll-back {
+    animation: rollBackIn 0.62s ease-out calc(var(--roll-delay, 0s) + 0.3s) forwards;
+  }
+  @keyframes rollFrontOut {
+    0%   { transform: rotateX(0deg); opacity: 1; }
+    100% { transform: rotateX(90deg); opacity: 0; }
+  }
+  @keyframes rollBackIn {
+    0%   { transform: rotateX(90deg); opacity: 0; }
+    100% { transform: rotateX(0deg); opacity: 1; }
+  }
+
+  /* Celular: inputs e caixinhas OTP maiores, com área de toque confortável */
+  @media (max-width: 640px) {
+    .pill-input {
+      min-height: 56px;
+      font-size: 16px; /* evita zoom automático do iOS ao focar */
+      padding-top: 16px;
+      padding-bottom: 16px;
+    }
+    .code-slot,
+    .gooey-drop {
+      width: clamp(44px, 13vw, 52px);
+      height: 52px;
+    }
+    .code-slot-digit {
+      font-size: 1.2rem;
+    }
+  }
+
+  /* Celular: título, subtítulo e saudação maiores */
+  @media (max-width: 640px) {
+    #brandWordmark { font-size: 3.2rem; }
+    .identity-banner { height: 34px; font-size: 1.125rem; }
+    #welcomeUserName { font-size: 3.5rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .is-rolling .roll-front { animation: none; opacity: 0; transform: rotateX(90deg); }
+    .is-rolling .roll-back  { animation: none; opacity: 1; transform: rotateX(0deg); }
+  }
+  /* ZERO-REFLOW CINEMATIC STAGE */
+  #brandStage {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    will-change: transform, opacity, filter;
+    transition:
+      transform 1250ms var(--cinema-ease),
+      opacity 900ms var(--cinema-ease),
+      filter 1000ms var(--cinema-ease);
+  }
+  .brand-state-pre {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.12);
+    filter: blur(5px);
+    pointer-events: none;
+  }
+  .brand-state-center {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.26);
+    filter: blur(0px);
+  }
+  .brand-state-auth {
+    opacity: 1;
+    transform: translate(-50%, calc(-50% - 92px)) scale(0.96);
+    filter: blur(0px);
+  }
+  .brand-state-auth.is-otp-mode {
+    transform: translate(-50%, calc(-50% - 120px)) scale(0.96);
+  }
+  /* Expansão suave para cadastro via código OTP (com folga lateral para não cortar o pulso) */
+  .otp-expand-wrap {
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    padding: 0 6px;
+    margin-left: -6px;
+    width: calc(100% + 12px);
+    margin-top: 0 !important;
+    transform: translateY(-6px) scale(0.985);
+    filter: blur(3px);
+    pointer-events: none;
+    transition:
+      max-height 560ms var(--cinema-ease),
+      opacity 400ms var(--cinema-ease),
+      transform 560ms var(--cinema-ease),
+      filter 380ms var(--cinema-ease),
+      padding 560ms cubic-bezier(0.22, 1.22, 0.36, 1),
+      margin-top 560ms cubic-bezier(0.22, 1.22, 0.36, 1);
+  }
+  .otp-expand-wrap.otp-open {
+    max-height: 76px;
+    opacity: 1;
+    padding: 4px 6px;
+    margin-top: 8px !important;
+    transform: translateY(0) scale(1);
+    filter: blur(0px);
+    pointer-events: auto;
+  }
+  /* Divisão líquida: ao aceitar o OTP, o campo de senha se divide em gotas e libera o espaço do e-mail.
+     Sem vidro: só separação e fusão. Respeita movimento reduzido (ver bloco abaixo). */
+  #passwordWrap.is-liquid-split {
+    animation: liquidSplitPass 720ms cubic-bezier(0.33, 0, 0.2, 1) both;
+  }
+  @keyframes liquidSplitPass {
+    0%   { transform: scaleX(1) scaleY(1); border-radius: 9999px; }
+    40%  { transform: scaleX(0.94) scaleY(1.08); border-radius: 22px; }
+    100% { transform: scaleX(1) scaleY(1); border-radius: 9999px; }
+  }
+  #otpEmailExpand.otp-open #otpEmailWrap {
+    animation: liquidDropIn 640ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+  }
+  @keyframes liquidDropIn {
+    0%   { transform: scaleY(0.6) translateY(-10px); opacity: 0; }
+    100% { transform: scaleY(1) translateY(0); opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #passwordWrap.is-liquid-split,
+    #otpEmailExpand.otp-open #otpEmailWrap { animation: none; }
+  }
+  .auth-exiting .otp-expand-wrap,
+  .auth-hidden .otp-expand-wrap {
+    opacity: 0 !important;
+    transform: translateY(-8px) scale(0.985) !important;
+    filter: blur(3px) !important;
+    pointer-events: none !important;
+    transition:
+      opacity 520ms var(--cinema-ease),
+      transform 560ms var(--cinema-ease),
+      filter 520ms var(--cinema-ease) !important;
+  }
+  /* CODE SLOTS — LIQUID MORPH (pílula única se divide fluidamente em 6 gotas de vidro) */
+  .identifier-morph {
+    position: relative;
+    min-height: 46px;
+  }
+  .identifier-layer {
+    transition:
+      opacity 360ms var(--cinema-ease),
+      transform 560ms cubic-bezier(0.22, 1.32, 0.36, 1),
+      filter 360ms var(--cinema-ease);
+  }
+  #emailWrap.identifier-layer.layer-hidden {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transform: scaleX(0.92) scaleY(0.96);
+    filter: blur(6px);
+    pointer-events: none;
+  }
+  #codeSlotsLayer.identifier-layer.layer-hidden {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transform: scaleX(1.06) scaleY(0.94);
+    filter: blur(6px);
+    pointer-events: none;
+  }
+  .identifier-layer.layer-visible {
+    position: relative;
+    opacity: 1;
+    transform: scaleX(1) scaleY(1);
+    filter: blur(0px);
+    pointer-events: auto;
+  }
+  .code-slots-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  /* Camada de tinta líquida (Metaball SVG Gooey) 100% GPU via transform */
+  .slots-gooey-bg {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 0;
+    will-change: transform, opacity;
+    transition: opacity 280ms ease;
+  }
+  .gooey-drop {
+    width: clamp(38px, 11.8vw, 44px);
+    height: 44px;
+    border-radius: 12px;
+    background-color: #242220;
+    will-change: transform, border-radius;
+    transform: translate3d(var(--tx, 0px), 0, 0) scale(var(--sc, 1));
+    transition:
+      border-radius 700ms cubic-bezier(0.33, 0, 0.2, 1),
+      background-color 500ms ease,
+      transform 680ms cubic-bezier(0.33, 0, 0.2, 1);
+  }
+  #codeSlotsLayer.liquid-coalesce .gooey-drop {
+    border-radius: 12px;
+    transform: translate3d(var(--coalesce-x, 0px), 0, 0) scale(1);
+    opacity: 0;
+    transition-duration: 620ms, 420ms, 620ms;
+  }
+  #codeSlotsLayer.is-otp-success .gooey-drop {
+    background-color: #202C25;
+  }
+  #codeSlotsLayer.is-otp-error .gooey-drop {
+    background-color: #361919;
+  }
+  #codeSlotsLayer.liquid-coalesce .code-slot {
+    transform: translate3d(0, 0, 0) scale(1);
+    border-color: rgba(230, 234, 227, 0.14);
+  }
+  #slotsAsciiCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    filter: blur(1.4px);
+    z-index: 1;
+    border-radius: 12px;
+  }
+  .code-slot {
+    position: relative;
+    width: clamp(38px, 11.8vw, 44px);
+    height: 44px;
+    border-radius: 12px;
+    background-color: rgba(26, 26, 26, 0.16);
+    transition-duration: 680ms;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    border: 1px solid rgba(230, 234, 227, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: text;
+    transform: translate3d(var(--tx, 0px), 0, 0) scale(var(--sc, 1));
+    transition:
+      border-radius 460ms cubic-bezier(0.22, 1.25, 0.36, 1),
+      border-color 200ms ease,
+      background-color 200ms ease,
+      box-shadow 220ms var(--cinema-ease),
+      transform 440ms cubic-bezier(0.22, 1.28, 0.36, 1);
+  }
+  .code-slot.is-focused {
+    border-color: rgba(190, 210, 195, 0.72);
+    background-color: rgba(34, 38, 35, 0.42);
+    box-shadow: 0 0 0 3px rgba(190, 210, 195, 0.12);
+  }
+  .gooey-drop.is-focused {
+    background-color: #2A332D;
+  }
+  .code-slot.slot-success {
+    border-color: rgba(190, 210, 195, 0.78);
+    background-color: rgba(32, 42, 36, 0.48);
+    box-shadow: 0 0 0 2px rgba(190, 210, 195, 0.12);
+    animation: slotAcceptBounce 460ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--slot-delay, 0ms) both;
+  }
+  .code-slot.slot-error {
+    border-color: rgba(255, 59, 48, 0.78);
+    background-color: rgba(52, 20, 20, 0.48);
+    box-shadow: 0 0 0 2px rgba(255, 59, 48, 0.12);
+    animation: slotErrorShake 380ms var(--cinema-ease) var(--slot-delay, 0ms) both;
+  }
+  .code-slot-digit {
+    position: relative;
+    z-index: 2;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--haikimidori);
+    line-height: 1;
+    opacity: 1;
+    user-select: none;
+    animation: slotDigitRise 320ms cubic-bezier(0.22, 1.28, 0.36, 1) var(--slot-delay, 0ms) backwards;
+  }
+  .code-slot-caret {
+    position: relative;
+    z-index: 2;
+    width: 1.5px;
+    height: 18px;
+    border-radius: 2px;
+    background-color: var(--seijinezu);
+    animation: slotCaretBlink 1s steps(2, start) infinite;
+  }
+  @keyframes slotDigitRise {
+    0%   { transform: translateY(8px) scale(0.88); }
+    100% { transform: translateY(0) scale(1); }
+  }
+  @keyframes slotAcceptBounce {
+    0%   { transform: scale(1); }
+    45%  { transform: scale(1.07); }
+    100% { transform: scale(1); }
+  }
+  @keyframes slotErrorShake {
+    0%, 100% { transform: translateX(0); }
+    22%      { transform: translateX(-4px); }
+    52%      { transform: translateX(4px); }
+    78%      { transform: translateX(-2px); }
+  }
+  @keyframes slotCaretBlink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+  }
+  .brand-state-exit {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.44);
+    filter: blur(7px);
+    pointer-events: none;
+  }
+  #authCardWrap {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, calc(-50% + 40px));
+  }
+  @media (max-width: 640px) {
+    #authCardWrap { transform: translate(-50%, calc(-50% + 56px)); }
+  }
+  /* Subtítulo de identificação acima dos inputs (rotaciona ao pular para a senha) */
+  .identity-banner {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    height: 26px;
+  }
+  .identity-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    will-change: transform, opacity;
+    transition: transform 240ms ease-out, opacity 200ms ease-out;
+  }
+  .identity-enter { transform: translateY(6px); opacity: 0; }
+  .identity-active { transform: translateY(0); opacity: 1; }
+  .identity-exit { transform: translateY(-6px); opacity: 0; }
+  .cinema-item {
+    will-change: transform, opacity, filter;
+    transition:
+      opacity 1100ms var(--cinema-ease),
+      transform 1200ms var(--cinema-ease),
+      filter 1000ms var(--cinema-ease);
+    transition-delay: var(--stagger, 0ms);
+  }
+  .auth-hidden { pointer-events: none; }
+  .auth-hidden .cinema-item {
+    opacity: 0;
+    transform: translateY(22px) scale(0.975);
+    filter: blur(7px);
+    pointer-events: none;
+  }
+  .auth-visible { pointer-events: auto; }
+  .auth-visible .cinema-item {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0px);
+    pointer-events: auto;
+  }
+  .auth-exiting { pointer-events: none; }
+  .auth-exiting .cinema-item {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+    filter: blur(3px);
+    transition:
+      opacity 520ms var(--cinema-ease),
+      transform 560ms var(--cinema-ease),
+      filter 520ms var(--cinema-ease);
+    transition-delay: 0ms;
+    pointer-events: none;
+  }
+  #welcomeStage {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    will-change: transform, opacity, filter;
+    transition:
+      opacity 1000ms var(--cinema-ease),
+      transform 1100ms var(--cinema-ease),
+      filter 1000ms var(--cinema-ease);
+  }
+  .welcome-hidden {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.94) !important;
+    filter: blur(6px);
+    pointer-events: none;
+  }
+  .welcome-visible {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) !important;
+    filter: blur(0px);
+    pointer-events: auto;
+  }
+
