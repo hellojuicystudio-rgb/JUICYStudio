@@ -332,7 +332,30 @@ Deno.serve(async (req: Request) => {
       await limited(db, req, "login", typeof identifier === "string" ? identifier : "unknown");
       if (typeof password !== "string" || password.length > 128) return json({ error: "INVALID_CREDENTIALS" }, 401);
       const profile = await resolveIdentifier(db, identifier);
-      if (!profile) return json({ error: "INVALID_CREDENTIALS" }, 401);
+      if (!profile) {
+        // A pinned OTP registration has no active profile yet. Reveal that state
+        // only after the password proves ownership of the pinned Auth account.
+        if (validEmail(identifier)) {
+          let pending;
+          try {
+            pending = await findPendingRegistration(db, identifier.trim().toLowerCase());
+          } catch {
+            return json({ error: "AUTH_UNAVAILABLE" }, 503);
+          }
+          if (pending) {
+            let auth;
+            try {
+              auth = await authenticatePassword(identifier.trim().toLowerCase(), password);
+            } catch {
+              return json({ error: "INVALID_CREDENTIALS" }, 401);
+            }
+            if (auth.user.id === pending.user_id) {
+              return json({ error: "REGISTRATION_PENDING" }, 403);
+            }
+          }
+        }
+        return json({ error: "INVALID_CREDENTIALS" }, 401);
+      }
       try {
         return json(await loginWithPassword(db, profile.email, password));
       } catch (error) {
