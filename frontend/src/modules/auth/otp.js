@@ -36,7 +36,7 @@ export async function verifyOtpCodeAndAnimate(code) {
   try {
     const d = await juicyAuth('/api/auth/identify', { identifier: code });
     if (d.mode !== 'otp_register') throw Error('OTP_INVALID_OR_EXPIRED');
-    setOtpRegistrationMode({ team: d.team, role: d.role });
+    setOtpRegistrationMode({ team: d.team, role: d.role, resume: Boolean(d.resume) });
     enterCodeSlotsMode(code, 'success');
     rotateIdentityBanner(
       'otp:' + d.team + (d.resume ? ':resume' : ':new'),
