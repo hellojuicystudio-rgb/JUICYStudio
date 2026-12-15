@@ -2,7 +2,7 @@
 
 **Data da revisão:** 2026-12-14  
 **Repositório novo:** hellojuicystudio-rgb/JUICYStudio  
-**Branch de trabalho:** fix/otp-registration-finalization  
+**Branch de trabalho:** fix/otp-v10-coderabbit-findings  
 **PR principal:** [#2 — consolidar base modular e sincronizar juicy-auth v9](https://github.com/hellojuicystudio-rgb/JUICYStudio/pull/2)
 
 Este documento é o registro vivo do que foi inspecionado, corrigido, testado e do que ainda depende de configuração ou aprovação. Um item só deve ser marcado como concluído quando houver evidência verificável.
@@ -112,7 +112,7 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 
 ## 8. Supabase JUICYStudio e autenticação
 
-- [x] Código juicy-auth v9 foi a base da PR #2; a branch `fix/otp-registration-finalization` propõe a v10 com pin durável de convite e bloqueio de sessões pendentes.
+- [x] Código juicy-auth v9 foi a base da PR #2; a branch `fix/otp-v10-coderabbit-findings` propõe a v10 com pin durável de convite e bloqueio de sessões pendentes.
 - [x] A rota /api/auth/me existe e valida o access token via db.auth.getUser(token).
 - [x] Manter verify_jwt = false sem alteração nesta revisão.
 - [x] Confirmar que juicy-auth v9 está ativa no Supabase e que `index.ts` corresponde byte a byte à versão da branch.
@@ -162,7 +162,7 @@ A ordem abaixo é a sequência de execução recomendada. Prioridade não signif
 
 ### P0 — Juice: integridade do cadastro e autenticação
 
-A proposta de correção está na branch `fix/otp-registration-finalization`; não está publicada. A migration v10 precisa ser aplicada em staging antes de testar ou publicar o código correspondente.
+A proposta de correção está na branch `fix/otp-v10-coderabbit-findings`; não está publicada. A migration v10 precisa ser aplicada em staging antes de testar ou publicar o código correspondente.
 
 1. [ ] Revisar o fluxo OTP completo em `supabase/functions/juicy-auth/index.ts`, especialmente criação do usuário, perfil, reserva/commit/release do convite e tratamento de erros.
 2. [ ] Fechar a janela de autoridade durante o registro e tornar a recuperação após resultado ambíguo de `commit_team_invite` reconciliável, sem apagar um usuário cujo cadastro possa já ter sido concluído.
@@ -223,7 +223,7 @@ A proposta de correção está na branch `fix/otp-registration-finalization`; n�
 
 ## 13. Correções OTP v10 — branch de trabalho
 
-- [x] Criar branch `fix/otp-registration-finalization` a partir do merge commit da PR #2; `main` permanece intocada.
+- [x] Criar branch `fix/otp-v10-coderabbit-findings` a partir do merge commit da PR #2; `main` permanece intocada.
 - [x] Exigir autenticação de senha antes de consumir convite durante recuperação.
 - [x] Usar cliente Supabase isolado para prova de senha, preservando o cliente service-role para RPCs privilegiadas.
 - [x] Remover exclusão concorrente de contas depois da criação de perfil; preservar estado ambíguo para reconciliação.
