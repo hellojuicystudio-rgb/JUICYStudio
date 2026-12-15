@@ -33,7 +33,7 @@ describe('submitAuth: login', () => {
 });
 
 describe('submitAuth: convite OTP', () => {
-  const base = { isCodeSlotsMode: true, activeOtpInvite: { team: 'Juice' }, password: 'senha-com-12-chars', otpEmail: 'Ana@Example.com' };
+  const base = { isCodeSlotsMode: true, activeOtpInvite: { team: 'Juice' }, password: 'senha-com-12-chars', otpEmail: '  ana@example.com  ' };
 
   it('registra com código, e-mail normalizado e senha', async () => {
     const api = makeApi();

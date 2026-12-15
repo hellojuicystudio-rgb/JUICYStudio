@@ -3,7 +3,12 @@ import '../legacy/styles/auth.css';
 import { initAsciiWavePhysics } from '../legacy/modules/ascii-waves/index.js';
 import { initAuthEvents } from '../legacy/modules/auth/events.js';
 import { initButtonLiquid } from '../legacy/modules/auth/button-liquid.js';
-import { initAuthSubmit } from '../legacy/modules/auth/submit.js';
+import { submitAuth, errorTargetFor } from '../auth/submitFlow.js';
+import { juicyAuth } from '../legacy/lib/api.js';
+import { saveSession } from '../legacy/lib/session.js';
+import { showInputError } from '../legacy/modules/auth/hints.js';
+import { state } from '../legacy/modules/auth/state.js';
+import { runPostLoginSequence } from '../legacy/modules/loading/index.js';
 import { startInitialSequence } from '../legacy/modules/loading/index.js';
 
 // Port da tela de autenticação: marcação em React com os mesmos IDs.
@@ -18,9 +23,38 @@ export default function AuthPage() {
     initAsciiWavePhysics();
     initAuthEvents();
     initButtonLiquid();
-    initAuthSubmit();
     startInitialSequence();
   }, []);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const btn = document.getElementById('submitBtn');
+    try {
+      btn.disabled = true;
+      const { session, user } = await submitAuth({
+        isCodeSlotsMode: state.isCodeSlotsMode,
+        activeOtpInvite: state.activeOtpInvite,
+        rawInput: state.isCodeSlotsMode
+          ? document.getElementById('otpHiddenInput').value
+          : document.getElementById('emailInput').value,
+        password: document.getElementById('passwordInput').value,
+        otpEmail: document.getElementById('otpEmailInput').value,
+        api: {
+          identify: (identifier) => juicyAuth('/api/auth/identify', { identifier }),
+          login: (body) => juicyAuth('/api/auth/login', body),
+          registerOtp: (body) => juicyAuth('/api/auth/register-otp', body),
+        },
+      });
+      saveSession(session, user);
+      runPostLoginSequence({ name: user.name || user.email || 'JUICYStudio' });
+    } catch (err) {
+      for (const target of [].concat(errorTargetFor(err, { activeOtpInvite: state.activeOtpInvite }))) {
+        showInputError(target.field, target.message);
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  }
 
   return (
     <div className="min-h-screen w-full bg-[#0B0B0D] flex flex-col justify-between antialiased selection:bg-[#BED2C3] selection:text-[#0B0B0D] relative">
@@ -69,7 +103,7 @@ export default function AuthPage() {
             <span id="identityLine" className="identity-line identity-active">Identifique seu acesso</span>
           </div>
 
-          <form id="authForm" noValidate className="space-y-3">
+          <form id="authForm" noValidate className="space-y-3" onSubmit={handleSubmit}>
             <div id="identifierMorph" className="identifier-morph cinema-item" style={{ '--stagger': '170ms' }}>
               <div id="emailWrap" className="pill-input-wrap identifier-layer layer-visible">
                 <canvas className="input-ascii-canvas" aria-hidden="true" />
