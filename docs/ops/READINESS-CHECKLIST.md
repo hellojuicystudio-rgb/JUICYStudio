@@ -2,7 +2,7 @@
 
 **Data da revisão:** 2026-12-14  
 **Repositório novo:** hellojuicystudio-rgb/JUICYStudio  
-**Branch de trabalho:** feat/base-modular  
+**Branch de trabalho:** fix/otp-v10-coderabbit-findings  
 **PR principal:** [#2 — consolidar base modular e sincronizar juicy-auth v9](https://github.com/hellojuicystudio-rgb/JUICYStudio/pull/2)
 
 Este documento é o registro vivo do que foi inspecionado, corrigido, testado e do que ainda depende de configuração ou aprovação. Um item só deve ser marcado como concluído quando houver evidência verificável.
@@ -112,15 +112,27 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 
 ## 8. Supabase JUICYStudio e autenticação
 
-- [x] Código juicy-auth v9 está versionado no repositório novo e é idêntico ao arquivo da antiga PR #4.
+- [x] Código juicy-auth v9 foi a base da PR #2; a branch `fix/otp-v10-coderabbit-findings` propõe a v10 com pin durável de convite e bloqueio de sessões pendentes.
 - [x] A rota /api/auth/me existe e valida o access token via db.auth.getUser(token).
 - [x] Manter verify_jwt = false sem alteração nesta revisão.
 - [x] Confirmar que juicy-auth v9 está ativa no Supabase e que `index.ts` corresponde byte a byte à versão da branch.
 - [x] Confirmar a existência das RPCs `reserve_team_invite`, `commit_team_invite` e `release_team_invite`, além das tabelas e controles de convite observados.
 - [x] Conferir por leitura as assinaturas, retornos e semântica de reserva/commit/liberação das três RPCs; [ ] confirmar os grants de execução antes de republicar.
-- [x] Corrigir a recuperação de resultado ambíguo do commit: metadados de reconciliação são gravados pelo servidor, tentativas repetidas verificam o estado persistido e a conta não é apagada/liberada quando o commit pode ter ocorrido.
+- [x] Na proposta v10, exigir prova de senha antes do commit, isolar o cliente de autenticação do cliente service-role e não apagar contas após o pin durável.
+- [x] Na proposta v10, adicionar registro durável `team_invite_registrations`, serializar pin/takeover com lock da linha do convite e bloquear login, refresh e `/api/auth/me` enquanto o convite não estiver confirmado.
+- [x] Fazer `inviteIsCommitted` falhar fechado quando uma conta marcada como OTP v9/v10 tiver claims de convite ausentes ou inválidas.
+- [x] Aplicar limite de 16 KiB ao corpo por leitura em streaming, inclusive quando a requisição não envia `Content-Length`.
+- [x] Criar recuperação para conta Auth v10 criada antes de uma resposta ambígua, mas ainda sem registro durável; a busca por e-mail é uma RPC interna concedida somente a `service_role`.
+- [x] Revalidar no pin o e-mail e os metadados de origem em `auth.users`, o projeto ativo e a validade do convite não consumido.
+- [x] Limitar grants de escrita em `profiles`: `anon` e `authenticated` não podem inserir/excluir/alterar a tabela inteira; `authenticated` recebe somente `UPDATE(display_name)`.
+- [x] Vincular a autorização do convite v10 ao mesmo `auth.uid()` do JWT e ao registro durável em estado `committed`; manter compatibilidade de convite consumido para contas v9.
+- [ ] Em staging, testar que claims v10 copiadas para outro usuário não liberam acesso a `profiles`/`projects`, enquanto o dono do registro e usuários v9 legados legítimos continuam funcionando.
+- [ ] Em staging, confirmar `information_schema.column_privileges` e provar que usuário autenticado não consegue alterar `role`, `email`, `project_id` ou `active`, mas consegue alterar apenas `display_name`.
+- [ ] Testar em staging a recuperação da conta órfã, a corrida entre retry e takeover e o caminho de limpeza após pin definitivamente recusado.
+- [x] Na migration proposta, reter `project_id`/`role` fora de `app_metadata` até o commit, exigir perfil ativo para leitura de `projects` e adicionar helper `jwt_invite_is_committed()` e exigir convite consumido nas policies de leitura de `projects`/`profiles` e atualização do próprio perfil; mudanças de RLS ainda não aplicadas.
+- [ ] Aplicar e testar a migration v10 em staging, incluindo corridas de pin/takeover, commit ambíguo, falha de perfil, senha incorreta, login/refresh pendente e regressão das policies de leitura/edição.
 - [x] Atualizar README e checklist para refletir as RPCs realmente usadas e remover a dependência obsoleta de `consume_team_invite`.
-- [ ] Validar em ambiente de teste o cenário em que o lease de dois minutos expira e outra tentativa reserva o mesmo convite; esse caso ainda exige procedimento operacional se a reserva for substituída.
+- [ ] Validar em staging que a reserva não pode ser tomada após o pin durável e que o takeover anterior ao pin falha fechado sem criar perfil ou liberar sessão.
 - [ ] Criar baseline versionada e verificável das migrations/RPCs do banco Juice, sem aplicar SQL em produção nesta etapa.
 - [ ] Executar testes completos do fluxo OTP em ambiente de teste antes de qualquer republicação.
 - [ ] Avaliar a proteção contra senhas vazadas atualmente desabilitada e os avisos de desempenho das políticas RLS; qualquer alteração em produção exige aprovação separada.
@@ -149,6 +161,8 @@ As PRs abaixo foram inspecionadas como material de origem. Não mesclar nem alte
 A ordem abaixo é a sequência de execução recomendada. Prioridade não significa autorização para alterar produção: SQL, RLS, grants, policies, dados e deploys continuam sujeitos a aprovação específica.
 
 ### P0 — Juice: integridade do cadastro e autenticação
+
+A proposta de correção está na branch `fix/otp-v10-coderabbit-findings`; não está publicada. A migration v10 precisa ser aplicada em staging antes de testar ou publicar o código correspondente.
 
 1. [ ] Revisar o fluxo OTP completo em `supabase/functions/juicy-auth/index.ts`, especialmente criação do usuário, perfil, reserva/commit/release do convite e tratamento de erros.
 2. [ ] Fechar a janela de autoridade durante o registro e tornar a recuperação após resultado ambíguo de `commit_team_invite` reconciliável, sem apagar um usuário cujo cadastro possa já ter sido concluído.
@@ -205,3 +219,20 @@ A ordem abaixo é a sequência de execução recomendada. Prioridade não signif
 - [ ] Tornar atualização do pedido e gravação em `castro_audit_log` atômicas. Bloqueado até confirmar tipos/constraints reais das duas tabelas e criar/testar a RPC transacional; não inventar schema nem executar SQL em produção.
 - [ ] Fechar a janela de autoridade durante o registro OTP e tornar a recuperação após resultado ambíguo do commit do convite reconciliável. Bloqueado até verificar o schema/RPCs reais do banco Juice e definir um estado de finalização durável. Não liberar sessão/permissões antecipadamente.
 - [ ] Confirmar as assinaturas e retornos reais de `reserve_team_invite`, `commit_team_invite` e `release_team_invite` contra o banco Juice antes de deploy.
+
+
+## 13. Correções OTP v10 — branch de trabalho
+
+- [x] Criar branch `fix/otp-v10-coderabbit-findings` a partir do merge commit da PR #2; `main` permanece intocada.
+- [x] Exigir autenticação de senha antes de consumir convite durante recuperação.
+- [x] Usar cliente Supabase isolado para prova de senha, preservando o cliente service-role para RPCs privilegiadas.
+- [x] Remover exclusão concorrente de contas depois da criação de perfil; preservar estado ambíguo para reconciliação.
+- [x] Adicionar verificação de convite confirmado em login, refresh e `/api/auth/me`.
+- [x] Propor tabela `team_invite_registrations` e RPC `pin_team_invite_registration` para fixar um convite a um único usuário.
+- [x] Alterar a proposta de reserva para bloquear takeover após pin, com lock da linha do convite; commit exige registro fixado e release não remove pin.
+- [ ] Testar SQL/RLS em banco descartável/staging: pin vs takeover, commit idempotente/ambíguo, falha Auth/perfil, senha incorreta, recuperação v9 (inclusive pin+commit concluído com perfil inativo), sessões pendentes e acesso legítimo.
+- [ ] Executar testes de concorrência e testes ponta a ponta do fluxo v10.
+- [ ] Abrir PR e aguardar CI/CodeRabbit.
+- [ ] Não publicar Edge Function nem aplicar migration em produção sem aprovação explícita.
+
+- [ ] Confirmar no staging que sessões v9/v10 com convite não consumido não acessam `projects`/`profiles`, inclusive por policies permissivas alternativas; validar também usuários ativos e admins legítimos. A migration não desativa perfis v9 automaticamente.

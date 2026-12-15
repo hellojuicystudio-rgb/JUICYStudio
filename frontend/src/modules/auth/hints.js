@@ -1,4 +1,4 @@
-import { EMAIL_IDLE_TEXT, OTP_EMAIL_IDLE_TEXT, PASS_CREATE_TEXT, PASS_IDLE_TEXT } from './constants.js';
+import { EMAIL_IDLE_TEXT, OTP_EMAIL_IDLE_TEXT, PASS_CREATE_TEXT, PASS_IDLE_TEXT, PASS_RESUME_TEXT } from './constants.js';
 import { emailHintOverlay, emailHintText, emailInput, emailWrap, otpEmailHintOverlay, otpEmailHintText, otpEmailInput, otpEmailWrap, passwordHintOverlay, passwordHintText, passwordInput, passwordWrap } from './dom.js';
 import { state } from './state.js';
 
@@ -120,7 +120,7 @@ export function clearInputError(which) {
     state.passErrorActive = false;
     passwordInput.classList.remove('has-error');
     passwordWrap.classList.remove('is-error');
-    swapHintText(passwordHintText, state.activeOtpInvite ? PASS_CREATE_TEXT : PASS_IDLE_TEXT, false);
+    swapHintText(passwordHintText, state.activeOtpInvite ? (state.activeOtpInvite.resume ? PASS_RESUME_TEXT : PASS_CREATE_TEXT) : PASS_IDLE_TEXT, false);
     syncHintVisibility();
   }
 }
