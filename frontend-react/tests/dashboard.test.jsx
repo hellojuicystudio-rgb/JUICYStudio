@@ -23,7 +23,7 @@ describe('DashboardPage', () => {
 
   it('seção Usuário mostra os dados da sessão', () => {
     render(<DashboardPage project={project} user={{ name: 'Ana', email: 'ana@x.com', role: 'developer' }} members={members} onLogout={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Usuário' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Conta' }));
     expect(screen.getByText('ana@x.com')).toBeTruthy();
   });
 

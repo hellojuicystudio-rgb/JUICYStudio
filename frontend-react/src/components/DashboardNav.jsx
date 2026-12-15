@@ -16,9 +16,12 @@ const ICONS = {
   bell: 'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
   search: 'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zm5-2 4 4',
   close: 'M6 6l12 12M18 6L6 18',
+  box: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10',
+  chat: 'M4 5h16v11H9l-5 4z',
 };
 
 function Icon({ name, className = 'size-5' }) {
+  if (!ICONS[name]) name = 'home';
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
       <path d={ICONS[name]} />
@@ -26,22 +29,14 @@ function Icon({ name, className = 'size-5' }) {
   );
 }
 
-export const SECTIONS = [
-  { id: 'overview', label: 'Visão geral', icon: 'home', group: 'Projeto' },
-  { id: 'user', label: 'Usuário', icon: 'user', group: 'Projeto' },
-  { id: 'team', label: 'Equipe', icon: 'team', group: 'Projeto' },
-  { id: 'rules', label: 'Regras', icon: 'rules', group: 'Projeto' },
-  { id: 'connectors', label: 'Conectores', icon: 'plug', group: 'Mais' },
-];
-
-function NavList({ active, onPick, variant }) {
-  const groups = [...new Set(SECTIONS.map((s) => s.group))];
+function NavList({ sections, active, onPick, variant }) {
+  const groups = [...new Set(sections.map((s) => s.group))];
   return (
     <nav aria-label="Seções do painel" className="flex flex-col gap-6">
       {groups.map((group) => (
         <div key={group} className="flex flex-col gap-1">
           <p className="px-3 pb-1 text-xs text-[#6B706B]">{group}</p>
-          {SECTIONS.filter((s) => s.group === group).map((s) => {
+          {sections.filter((s) => s.group === group).map((s) => {
             const on = active === s.id;
             return (
               <button
@@ -66,7 +61,7 @@ function NavList({ active, onPick, variant }) {
 
 const roundBtn = 'flex size-11 shrink-0 items-center justify-center rounded-full bg-[#1d1d20]/90 text-[#E6EAE3] shadow-lg backdrop-blur';
 
-export default function DashboardNav({ active, onChange, projectName, onLogout }) {
+export default function DashboardNav({ sections, active, onChange, projectName, onLogout }) {
   const [open, setOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -74,7 +69,7 @@ export default function DashboardNav({ active, onChange, projectName, onLogout }
   const pick = (id) => { onChange(id); setOpen(false); };
 
   const term = query.trim().toLowerCase();
-  const results = term ? SECTIONS.filter((s) => s.label.toLowerCase().includes(term)) : [];
+  const results = term ? sections.filter((s) => s.label.toLowerCase().includes(term)) : [];
 
   function closeSearch() {
     setSearchOpen(false);
@@ -94,7 +89,7 @@ export default function DashboardNav({ active, onChange, projectName, onLogout }
           <p className="text-xs uppercase tracking-wider text-[#858B86]">Projeto</p>
           <p className="truncate text-sm font-semibold text-[#E6EAE3]">{projectName}</p>
         </div>
-        <NavList active={active} onPick={onChange} variant="side" />
+        <NavList sections={sections} active={active} onPick={onChange} variant="side" />
         <button type="button" onClick={onLogout} className="mt-auto rounded-lg px-3 py-2 text-left text-sm text-[#858B86] hover:text-[#E58A8A]">
           Sair
         </button>
@@ -176,7 +171,7 @@ export default function DashboardNav({ active, onChange, projectName, onLogout }
           >
             <p className="px-3 pb-6 font-serif text-2xl text-[#E6EAE3]">JUICYStudio</p>
             <div className="flex-1 overflow-y-auto">
-              <NavList active={active} onPick={pick} variant="drawer" />
+              <NavList sections={sections} active={active} onPick={pick} variant="drawer" />
             </div>
             <div className="flex items-center justify-between pt-4">
               <button type="button" aria-label="Configurações do usuário" onClick={() => pick('user')} className="flex size-12 items-center justify-center rounded-full bg-[#1d1d20] text-[#E6EAE3]">
