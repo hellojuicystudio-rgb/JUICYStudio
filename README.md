@@ -43,8 +43,8 @@ e valem para todo o código:
 
 - **Identidade no Supabase.** A Edge Function `juicy-auth` é a única
   autoridade de login, senha, OTP e sessão.
-- **Workers são API, não identidade.** `castro-api` cuida de pedidos e
-  administração; `castro-bbq-notifications` cuida só de notificações.
+- **Workers são API, não identidade.** O gateway cuida de pedidos e
+  administração; o worker de notificações cuida só de notificações.
   Nenhum dos dois emite credencial nem guarda senha.
 - **Segredo só no servidor.** Chaves privilegiadas vivem em secrets do
   Cloudflare/Supabase. O navegador nunca as vê.
@@ -57,29 +57,27 @@ flowchart LR
     FE -->|"login · OTP"| AUTH["juicy-auth<br/>Supabase Edge Function"]
     FE -->|"token + RLS"| DB[("PostgreSQL")]
     AUTH --> DB
-    FE --> API["castro-api<br/>Cloudflare Worker"]
+    FE --> API["Gateway de pedidos<br/>Cloudflare Worker"]
     API -->|"valida sessão"| AUTH
     API --> DB
-    NOTIF["castro-bbq-notifications<br/>Cloudflare Worker"] -->|"confirmação"| U
+    NOTIF["Worker de notificações<br/>Cloudflare Worker"] -->|"confirmação"| U
 ```
 
 ## Módulos
 
 **`frontend/`** — Loading, autenticação e dashboard em módulos ES
-(Vite + Tailwind CSS 3 + Lucide), com entrada pública para o cardápio
-Castro e módulos isolados de ondas ASCII, catálogo e WhatsApp
+(Vite + Tailwind CSS 3 + Lucide), com entradas públicas de projetos
+e módulos isolados de ondas ASCII, catálogo e WhatsApp
 click-to-chat. Detalhes em [`frontend/README.md`](frontend/README.md).
 
 **`supabase/functions/juicy-auth/`** — Identificação, login e cadastro
 por convite OTP. A única porta de entrada da plataforma.
 
-**`workers/castro-api/`** — Gateway de submissão pública de pedidos e
-gestão administrativa, com Turnstile validado no servidor, rate limit,
-limite de corpo e auditoria. Versionado; publicação aguarda aprovação.
-
-**`workers/castro-bbq-notifications/`** — Confirmação de orçamento do
-site Castro BBQ, separada da API administrativa por decisão de
-arquitetura.
+**`workers/`** — Gateway de submissão pública de pedidos e gestão
+administrativa, com Turnstile validado no servidor, rate limit, limite
+de corpo e auditoria; e worker de notificações de orçamento, separado
+da API administrativa por decisão de arquitetura. Versionados;
+publicação aguarda aprovação.
 
 **`skills/`** — Skills de design e animação (Claude, Codex e EGM) pelas
 quais as alterações de código passam antes do commit.
@@ -138,9 +136,9 @@ As regras completas estão em [`AGENTS.md`](AGENTS.md). O essencial:
 
 ```text
 JUICYStudio/
-├── frontend/            interface — login, dashboard, cardápio Castro
-├── supabase/            juicy-auth e migrações do módulo Castro
-├── workers/             castro-api · castro-bbq-notifications
+├── frontend/            interface — login, dashboard, páginas de projetos
+├── supabase/            autenticação e migrações
+├── workers/             gateway de pedidos · notificações
 ├── skills/              design e animação — claude · codex · egm
 ├── docs/                arquitetura · design · operação
 ├── scripts/             varredura de segredos e dados pessoais
