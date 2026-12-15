@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { hasCompleteOtpInviteClaims, isOtpInviteResumable, readBoundedJsonBody } from "./guards.ts";
+import { hasCompleteOtpInviteClaims, isInviteCommitConfirmed, isOtpInviteResumable, readBoundedJsonBody } from "./guards.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
@@ -266,14 +266,17 @@ async function commitInvite(
     if (!error && data === true) return true;
   }
 
-  const { data: invite, error: readError } = await db.from("team_invites")
-    .select("used_at,consumed_by,reservation_id")
-    .eq("id", inviteId)
-    .maybeSingle();
+  const [{ data: invite, error: inviteReadError }, { data: registration, error: registrationReadError }] =
+    await Promise.all([
+      db.from("team_invites").select("used_at,consumed_by").eq("id", inviteId).maybeSingle(),
+      db.from("team_invite_registrations").select("reservation_id,state")
+        .eq("invite_id", inviteId).eq("reservation_id", reservationId).maybeSingle(),
+    ]);
 
-  return !readError && Boolean(
-    invite?.used_at && invite.consumed_by === reservationId
-  );
+  // An invite marked consumed is not enough: the durable registration must
+  // also be committed, otherwise RLS correctly keeps the account pending.
+  return !inviteReadError && !registrationReadError &&
+    isInviteCommitConfirmed(invite, registration, reservationId);
 }
 
 Deno.serve(async (req: Request) => {
