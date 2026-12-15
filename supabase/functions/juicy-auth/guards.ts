@@ -73,13 +73,13 @@ export function isOtpInviteResumable(
 }
 
 export function isInviteCommitConfirmed(
-  invite: { used_at: string | null; consumed_by: string | null },
+  invite: { used_at: string | null; consumed_by: string | null } | null,
   registration: { reservation_id: string; state: string } | null,
   reservationId: string,
 ): boolean {
   return Boolean(
-    invite.used_at &&
-    invite.consumed_by === reservationId &&
+    invite?.used_at &&
+    invite?.consumed_by === reservationId &&
     registration?.reservation_id === reservationId &&
     registration.state === "committed"
   );
