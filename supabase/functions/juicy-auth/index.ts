@@ -408,8 +408,9 @@ Deno.serve(async (req: Request) => {
           metadata.invite_reservation_id === orphan.reservation_id;
         if (!validOrphan) return json({ error: "REGISTRATION_PENDING" }, 503);
 
+        let auth;
         try {
-          await authenticatePassword(email, password);
+          auth = await authenticatePassword(email, password);
         } catch (error) {
           const status = Number((error as { status?: number }).status) || 401;
           return json({ error: status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status);
@@ -475,18 +476,12 @@ Deno.serve(async (req: Request) => {
           display_name: orphanName,
         });
         if (!finalUser) return json({ error: "REGISTRATION_PENDING" }, 503);
-        let finalAuth;
-        try {
-          finalAuth = await authenticatePassword(email, password);
-        } catch {
-          return json({ error: "REGISTRATION_PENDING" }, 503);
-        }
         const { data: profile, error: profileError } = await db.from("profiles")
           .select("display_name,role,project_id,user_code,email")
           .eq("id", user.id).eq("active", true).maybeSingle();
         if (profileError || !profile) return json({ error: "REGISTRATION_PENDING" }, 503);
         return json({
-          session: finalAuth.session,
+          session: auth.session,
           user: { id: finalUser.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
         }, 200);
       }
