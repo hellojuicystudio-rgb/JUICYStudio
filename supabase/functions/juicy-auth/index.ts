@@ -375,8 +375,6 @@ Deno.serve(async (req: Request) => {
           return json({ error: "REGISTRATION_PENDING" }, 503);
         }
         if (finalAuth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
-        if (finalAuth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
-        if (finalAuth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
         const { data: profile, error: profileError } = await db.from("profiles")
           .select("display_name,role,project_id,user_code,email")
           .eq("id", user.id).eq("active", true).maybeSingle();
