@@ -27,3 +27,15 @@ export async function dbRead(path, token) {
   if (!response.ok) throw Object.assign(new Error(data?.message || 'DB_READ_FAILED'), { status: response.status });
   return data;
 }
+
+// Chamadas públicas de autenticação (sem token): identify, login, register-otp.
+export async function juicyAuth(path, body) {
+  const response = await fetch(JUICY_CONFIG.authApi + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(data.error || 'AUTH_REQUEST_FAILED'), { status: response.status });
+  return data;
+}

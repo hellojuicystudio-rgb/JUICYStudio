@@ -12,3 +12,8 @@ export function clearSession() {
   sessionStorage.removeItem('juicy_session');
   sessionStorage.removeItem('juicy_user');
 }
+
+export function saveSession(session, user) {
+  sessionStorage.setItem('juicy_session', JSON.stringify(session));
+  sessionStorage.setItem('juicy_user', JSON.stringify(user));
+}

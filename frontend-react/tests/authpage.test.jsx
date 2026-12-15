@@ -1,15 +1,11 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, waitFor } from '@testing-library/react';
 
-vi.mock('../src/legacy/modules/ascii-waves/index.js', () => ({ initAsciiWavePhysics: vi.fn() }));
-vi.mock('../src/legacy/modules/auth/events.js', () => ({ initAuthEvents: vi.fn() }));
-vi.mock('../src/legacy/modules/auth/button-liquid.js', () => ({ initButtonLiquid: vi.fn() }));
-vi.mock('../src/legacy/modules/auth/submit.js', () => ({ initAuthSubmit: vi.fn() }));
-vi.mock('../src/legacy/modules/loading/index.js', () => ({ startInitialSequence: vi.fn() }));
+vi.mock('../src/effects/asciiWaves.js', () => ({ initAsciiWavePhysics: vi.fn() }));
+vi.mock('../src/effects/buttonLiquid.js', () => ({ initButtonLiquid: vi.fn(() => () => {}) }));
 
 import AuthPage from '../src/pages/AuthPage.jsx';
-import * as ascii from '../src/legacy/modules/ascii-waves/index.js';
-import { waitFor } from '@testing-library/react';
+import * as ascii from '../src/effects/asciiWaves.js';
 
 afterEach(cleanup);
 beforeEach(() => vi.clearAllMocks());
