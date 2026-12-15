@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import DashboardPage from '../src/pages/DashboardPage.jsx';
 
 const project = { name: 'Juice Labs', active: true, created_at: '2026-12-01T00:00:00Z' };
@@ -8,12 +8,30 @@ const members = [{ id: '1', display_name: 'Ana', role: 'developer' }];
 afterEach(cleanup);
 
 describe('DashboardPage', () => {
-  it('mostra projeto, status e membros', () => {
+  it('mostra projeto e status na visão geral', () => {
     render(<DashboardPage project={project} members={members} onLogout={() => {}} />);
     expect(screen.getByRole('heading', { name: 'Juice Labs' })).toBeTruthy();
     expect(screen.getByText('Ativo')).toBeTruthy();
+  });
+
+  it('seção Equipe lista membros e papéis', () => {
+    render(<DashboardPage project={project} members={members} onLogout={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Equipe' }));
     expect(screen.getByText('Ana')).toBeTruthy();
     expect(screen.getByText('developer')).toBeTruthy();
+  });
+
+  it('seção Usuário mostra os dados da sessão', () => {
+    render(<DashboardPage project={project} user={{ name: 'Ana', email: 'ana@x.com', role: 'developer' }} members={members} onLogout={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Usuário' }));
+    expect(screen.getByText('ana@x.com')).toBeTruthy();
+  });
+
+  it('seção Regras mostra só as regras que o sistema aplica', () => {
+    render(<DashboardPage project={project} members={members} onLogout={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Regras' }));
+    expect(screen.getByText('12 caracteres')).toBeTruthy();
+    expect(screen.getByText(/60 segundos/)).toBeTruthy();
   });
 
   it('não renderiza nenhuma credencial de API', () => {
@@ -25,8 +43,9 @@ describe('DashboardPage', () => {
   it('mostra estado vazio sem membros e dispara logout', () => {
     const onLogout = vi.fn();
     render(<DashboardPage project={project} members={[]} onLogout={onLogout} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Equipe' }));
     expect(screen.getByText('Nenhum membro cadastrado.')).toBeTruthy();
-    screen.getByRole('button', { name: 'Sair' }).click();
+    fireEvent.click(screen.getByRole('button', { name: 'Sair' }));
     expect(onLogout).toHaveBeenCalledOnce();
   });
 });

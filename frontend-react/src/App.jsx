@@ -50,6 +50,7 @@ export default function App() {
     <main className="min-h-screen bg-[#0B0B0D]">
       <DashboardPage
         project={state.data.project}
+        user={state.data.user}
         members={state.data.members}
         onCreateInvite={() => createTeamInvite(session)}
         onLogout={() => { clearSession(); setSession(null); }}

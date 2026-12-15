@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import BentoGrid from '../components/BentoGrid.jsx';
 import ConnectorsPanel from '../components/ConnectorsPanel.jsx';
+import DashboardNav from '../components/DashboardNav.jsx';
 
-// Visão geral do projeto. Recebe dados prontos e ações por props (testável).
-// Não exibe credenciais: chaves de API ficam fora do front.
-export default function DashboardPage({ project, members = [], onLogout, onCreateInvite }) {
+// Painel com seções: visão geral, usuário, equipe, regras e conectores.
+// Recebe dados e ações por props (testável). Nenhuma credencial de API aparece aqui.
+export default function DashboardPage({ project, user = null, members = [], onLogout, onCreateInvite }) {
+  const [section, setSection] = useState('overview');
   const [invite, setInvite] = useState(null);
   const [inviteError, setInviteError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,58 +26,91 @@ export default function DashboardPage({ project, members = [], onLogout, onCreat
   }
 
   return (
-    <section className="mx-auto flex w-full max-w-4xl flex-col gap-8 p-6 md:p-10 text-[#E6EAE3]">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{project?.name ?? 'Projeto'}</h1>
-          <p className="text-sm text-[#8F968F]">Visão geral</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleInvite}
-            disabled={busy || !onCreateInvite}
-            className="button-invert rounded-full border border-white/15 px-4 py-2 text-sm disabled:opacity-50"
-          >
-            {busy ? 'Gerando…' : 'Gerar convite'}
-          </button>
-          <button
-            type="button"
-            onClick={onLogout}
-            className="button-invert rounded-full border border-white/15 px-4 py-2 text-sm"
-          >
-            Sair
-          </button>
-        </div>
-      </header>
+    <div className="flex min-h-screen flex-col bg-[#0B0B0D] text-[#E6EAE3] md:flex-row">
+      <DashboardNav active={section} onChange={setSection} projectName={project?.name ?? 'Projeto'} onLogout={onLogout} />
 
-      <ConnectorsPanel />
-
-      {invite && (
-        <div className="field-blur rounded-xl px-4 py-3 text-sm">
-          <p className="text-[#8F968F]">Código de convite (expira em 60 segundos)</p>
-          <p className="font-mono text-2xl tracking-[0.3em]">{invite}</p>
-        </div>
-      )}
-      {inviteError && <p role="alert" className="text-sm text-red-300">{inviteError}</p>}
-
-      <BentoGrid project={project} members={members} />
-
-      <div className="flex flex-col gap-3">
-        <h2 className="font-medium">Equipe</h2>
-        {members.length ? (
-          <ul className="flex flex-col gap-2">
-            {members.map((m) => (
-              <li key={m.id} className="field-blur flex items-center justify-between rounded-xl px-4 py-3 text-sm">
-                <span>{m.display_name}</span>
-                <span className="text-[#8F968F]">{m.role}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-[#8F968F]">Nenhum membro cadastrado.</p>
+      <section className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 p-6 md:p-10">
+        {section === 'overview' && (
+          <>
+            <header className="space-y-1">
+              <h1 className="text-2xl font-semibold tracking-tight">{project?.name ?? 'Projeto'}</h1>
+              <p className="text-sm text-[#8F968F]">Visão geral</p>
+            </header>
+            <BentoGrid project={project} members={members} />
+          </>
         )}
-      </div>
-    </section>
+
+        {section === 'user' && (
+          <>
+            <header className="space-y-1">
+              <h1 className="text-2xl font-semibold tracking-tight">Usuário</h1>
+              <p className="text-sm text-[#8F968F]">Seus dados de acesso</p>
+            </header>
+            <dl className="grid gap-4 rounded-xl border border-[#29292F] bg-[#111114] p-6 text-sm sm:grid-cols-2">
+              <div><dt className="text-[#858B86]">Nome</dt><dd>{user?.name ?? user?.display_name ?? '—'}</dd></div>
+              <div><dt className="text-[#858B86]">E-mail</dt><dd>{user?.email ?? '—'}</dd></div>
+              <div><dt className="text-[#858B86]">Papel</dt><dd>{user?.role ?? '—'}</dd></div>
+              <div><dt className="text-[#858B86]">Projeto</dt><dd>{project?.name ?? '—'}</dd></div>
+            </dl>
+            <p className="text-xs text-[#5E665F]">Alterar nome e senha ainda não está disponível nesta versão de teste.</p>
+          </>
+        )}
+
+        {section === 'team' && (
+          <>
+            <header className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h1 className="text-2xl font-semibold tracking-tight">Equipe</h1>
+                <p className="text-sm text-[#8F968F]">Membros do projeto {project?.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleInvite}
+                disabled={busy || !onCreateInvite}
+                className="rounded-full border border-[#29292F] px-4 py-2 text-sm hover:border-[#BED2C3] disabled:opacity-50"
+              >
+                {busy ? 'Gerando…' : 'Gerar convite'}
+              </button>
+            </header>
+            {invite && (
+              <div className="rounded-xl border border-[#BED2C3]/40 bg-[#111114] px-4 py-3 text-sm">
+                <p className="text-[#8F968F]">Código de convite (expira em 60 segundos)</p>
+                <p className="font-mono text-2xl tracking-[0.3em]">{invite}</p>
+              </div>
+            )}
+            {inviteError && <p role="alert" className="text-sm text-[#E58A8A]">{inviteError}</p>}
+            {members.length ? (
+              <ul className="flex flex-col gap-2">
+                {members.map((m) => (
+                  <li key={m.id} className="flex items-center justify-between rounded-xl border border-[#29292F] bg-[#111114] px-4 py-3 text-sm">
+                    <span>{m.display_name}</span>
+                    <span className="text-[#8F968F]">{m.role}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-[#8F968F]">Nenhum membro cadastrado.</p>
+            )}
+          </>
+        )}
+
+        {section === 'rules' && (
+          <>
+            <header className="space-y-1">
+              <h1 className="text-2xl font-semibold tracking-tight">Regras</h1>
+              <p className="text-sm text-[#8F968F]">Regras que o sistema aplica hoje</p>
+            </header>
+            <ul className="divide-y divide-[#29292F] rounded-xl border border-[#29292F] bg-[#111114] text-sm">
+              <li className="flex justify-between gap-4 px-5 py-4"><span>Senha mínima</span><span className="text-[#8F968F]">12 caracteres</span></li>
+              <li className="flex justify-between gap-4 px-5 py-4"><span>Convite de equipe</span><span className="text-[#8F968F]">Código de 6 dígitos, válido por 60 segundos</span></li>
+              <li className="flex justify-between gap-4 px-5 py-4"><span>Acesso</span><span className="text-[#8F968F]">E-mail, nome ou ID do usuário</span></li>
+            </ul>
+            <p className="text-xs text-[#5E665F]">Edição dessas regras ainda não está disponível nesta versão de teste.</p>
+          </>
+        )}
+
+        {section === 'connectors' && <ConnectorsPanel />}
+      </section>
+    </div>
   );
 }
