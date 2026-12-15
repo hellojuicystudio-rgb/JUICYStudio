@@ -50,12 +50,23 @@ e valem para todo o código:
   na rota de sessão da função de autenticação, antes de qualquer
   ação administrativa.
 
-| Fluxo | Caminho |
-|---|---|
-| Acesso | Visitante / membro → Frontend → Autenticação (Supabase) |
-| Dados | Frontend → PostgreSQL, sempre com token + RLS |
-| Pedidos | Frontend → Gateway (Worker) → valida sessão → PostgreSQL |
-| Confirmação | Worker de notificações → visitante / membro |
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#0A0A0A", "primaryTextColor": "#FFFFFF", "primaryBorderColor": "#FF2E1F", "lineColor": "#FF2E1F", "secondaryColor": "#1A0505", "tertiaryColor": "#0A0A0A", "fontFamily": "Inter, sans-serif", "fontSize": "15px"}, "flowchart": {"curve": "basis", "nodeSpacing": 45, "rankSpacing": 55, "padding": 14}}}%%
+flowchart TD
+    U(["Visitante / membro"]) --> FE["Frontend<br/>Vite + Tailwind"]
+    FE -->|"login · OTP"| AUTH["Autenticação<br/>Supabase"]
+    FE -->|"token + RLS"| DB[("PostgreSQL")]
+    AUTH --> DB
+    FE --> API["Gateway de pedidos<br/>Cloudflare Worker"]
+    API -->|"valida sessão"| AUTH
+    API --> DB
+    NOTIF["Worker de notificações"] -->|"confirmação"| U
+
+    classDef dark fill:#0A0A0A,stroke:#FF2E1F,stroke-width:1.5px,color:#FFFFFF,rx:14,ry:14
+    classDef red fill:#FF2E1F,stroke:#FF2E1F,stroke-width:1.5px,color:#FFFFFF,rx:14,ry:14
+    class U,FE,DB,API,NOTIF dark
+    class AUTH red
+```
 
 ## Módulos
 
