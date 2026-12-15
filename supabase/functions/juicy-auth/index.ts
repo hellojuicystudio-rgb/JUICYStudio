@@ -388,6 +388,10 @@ Deno.serve(async (req: Request) => {
           return json({ error: status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status);
         }
         if (auth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
+        const { data: pendingProject, error: pendingProjectError } = await db.from("projects")
+          .select("active").eq("id", pending.project_id).maybeSingle();
+        if (pendingProjectError) return json({ error: "REGISTRATION_PENDING" }, 503);
+        if (!pendingProject?.active) return json({ error: "PROJECT_INACTIVE" }, 403);
         const committed = await commitInvite(db, pending.invite_id, pending.reservation_id);
         if (!committed) return json({ error: "REGISTRATION_PENDING" }, 503);
         const finalUser = await activateRegistrationUser(db, user, pending);
@@ -442,6 +446,10 @@ Deno.serve(async (req: Request) => {
           .select("project_id,role,reservation_id,used_at,consumed_by,expires_at")
           .eq("id", orphan.invite_id).maybeSingle();
         if (inviteError || !invite) return json({ error: "REGISTRATION_PENDING" }, 503);
+        const { data: orphanProject, error: orphanProjectError } = await db.from("projects")
+          .select("active").eq("id", invite.project_id).maybeSingle();
+        if (orphanProjectError) return json({ error: "REGISTRATION_PENDING" }, 503);
+        if (!orphanProject?.active) return json({ error: "PROJECT_INACTIVE" }, 403);
         const orphanName = typeof user.user_metadata?.display_name === "string"
           ? user.user_metadata.display_name.trim()
           : displayName;
@@ -502,8 +510,15 @@ Deno.serve(async (req: Request) => {
           .select("display_name,role,project_id,user_code,email")
           .eq("id", user.id).eq("active", true).maybeSingle();
         if (profileError || !profile) return json({ error: "REGISTRATION_PENDING" }, 503);
+        let finalAuth;
+        try {
+          finalAuth = await authenticatePassword(email, password);
+        } catch {
+          return json({ error: "REGISTRATION_PENDING" }, 503);
+        }
+        if (finalAuth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
         return json({
-          session: auth.session,
+          session: finalAuth.session,
           user: { id: finalUser.id, email: profile.email, name: profile.display_name, role: profile.role, project_id: profile.project_id, user_code: profile.user_code },
         }, 200);
       }
@@ -533,6 +548,11 @@ Deno.serve(async (req: Request) => {
           const status = Number((error as { status?: number }).status) || 401;
           return json({ error: status === 503 ? "AUTH_UNAVAILABLE" : "INVALID_CREDENTIALS" }, status);
         }
+        if (auth.user.id !== user.id) return json({ error: "REGISTRATION_PENDING" }, 503);
+        const { data: legacyProject, error: legacyProjectError } = await db.from("projects")
+          .select("active").eq("id", existing.project_id).maybeSingle();
+        if (legacyProjectError) return json({ error: "REGISTRATION_PENDING" }, 503);
+        if (!legacyProject?.active) return json({ error: "PROJECT_INACTIVE" }, 403);
         const { data: pinned, error: pinError } = await db.rpc("pin_team_invite_registration", {
           p_invite_id: metadata.invite_id,
           p_reservation_id: metadata.invite_reservation_id,
@@ -647,8 +667,10 @@ Deno.serve(async (req: Request) => {
           p_user_id: created.user.id,
         });
         if (cleanupGateError || mayDelete !== true) return json({ error: "REGISTRATION_PENDING" }, 503);
-        await db.auth.admin.deleteUser(created.user.id);
-        await releaseInvite(db, invite.invite_id, reservationId);
+        const { error: deleteError } = await db.auth.admin.deleteUser(created.user.id);
+        if (deleteError) return json({ error: "REGISTRATION_PENDING" }, 503);
+        const released = await releaseInvite(db, invite.invite_id, reservationId);
+        if (!released) return json({ error: "REGISTRATION_PENDING" }, 503);
         return json({ error: "OTP_RESERVATION_LOST" }, 409);
       }
 
