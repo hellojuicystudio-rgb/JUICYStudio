@@ -2,6 +2,7 @@ export const EMAIL_IDLE_TEXT = 'Digite seu e-mail, nome, ID ou código';
 export const OTP_EMAIL_IDLE_TEXT = 'Cadastre seu e-mail';
 export const PASS_IDLE_TEXT = 'Digite sua senha';
 export const PASS_CREATE_TEXT = 'Crie sua senha (mín. 12 caracteres)';
+export const PASS_RESUME_TEXT = 'Digite sua senha para retomar o cadastro';
 export const DEFAULT_IDENTITY_KEY = 'idle';
 
 export const AUTH_ERROR_MESSAGES = {
