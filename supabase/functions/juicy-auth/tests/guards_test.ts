@@ -98,3 +98,13 @@ Deno.test("OTP resume rejects mismatched reservation and missing registration", 
 Deno.test("expired unpinned OTP invite cannot start a registration", () => {
   assert(!isOtpInviteResumable({ reservation_id: null, used_at: null, consumed_by: null, expires_at: new Date(1_000).toISOString() }, null, 2_000), "Expired unpinned invite must be rejected");
 });
+
+import { isInviteCommitConfirmed } from "../guards.ts";
+
+Deno.test("ambiguous commit is confirmed only when invite and registration are committed", () => {
+  const invite = { used_at: new Date(1_000).toISOString(), consumed_by: "reservation-a" };
+  assert(isInviteCommitConfirmed(invite, { reservation_id: "reservation-a", state: "committed" }, "reservation-a"), "Matching committed records should confirm");
+  assert(!isInviteCommitConfirmed(invite, { reservation_id: "reservation-a", state: "pending" }, "reservation-a"), "Pending registration must not confirm commit");
+  assert(!isInviteCommitConfirmed(invite, { reservation_id: "reservation-b", state: "committed" }, "reservation-a"), "Different reservation must not confirm commit");
+  assert(!isInviteCommitConfirmed({ used_at: null, consumed_by: null }, { reservation_id: "reservation-a", state: "committed" }, "reservation-a"), "Unconsumed invite must not confirm commit");
+});
